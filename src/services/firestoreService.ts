@@ -1,0 +1,902 @@
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocFromCache,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { deleteUser, User } from 'firebase/auth';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  ActivityDayRecord,
+  AvatarStyle,
+  BetaFeedbackRecord,
+  CalculatedTargets,
+  CoachMessageRecord,
+  CustomWorkoutItem,
+  DailyLog,
+  FitnessPlan,
+  FoodItem,
+  ReminderSettings,
+  UserDocument,
+  UserPreferences,
+  UserProfileAnswers,
+  WorkoutSessionRecord,
+} from '../types';
+
+const PLAN_CACHE_KEY = 'apexfit_current_plan_v1';
+const USER_CACHE_KEY = 'apexfit_user_doc_v1';
+const DAILY_LOG_CACHE_KEY = 'apexfit_daily_log_v1';
+const RECENT_LOGS_CACHE_KEY = 'apexfit_recent_logs_v1';
+const WORKOUTS_CACHE_KEY = 'apexfit_workouts_v1';
+const CUSTOM_FOODS_CACHE_KEY = 'apexfit_custom_foods_v1';
+const COACH_CACHE_KEY = 'apexfit_coach_v1';
+const ACTIVITY_CACHE_KEY = 'apexfit_activity_v1';
+const CUSTOM_WORKOUTS_CACHE_KEY = 'apexfit_custom_workouts_v1';
+
+function writeOfflineJson(key: string, value: unknown): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function readOfflineJson<T>(key: string): T | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(key);
+      if (raw) return JSON.parse(raw) as T;
+    }
+  } catch {
+    // Ignore parse errors
+  }
+  return null;
+}
+
+function isOfflineOrUnavailableError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? String((error as { code: unknown }).code) : '';
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  if (code.includes('permission-denied') || msg.includes('insufficient permissions')) {
+    return false;
+  }
+  return (
+    code.includes('unavailable') ||
+    msg.includes('client is offline') ||
+    msg.includes('failed to get document because the client is offline') ||
+    msg.includes('network')
+  );
+}
+
+export function cachePlanOffline(uid: string, plan: FitnessPlan): void {
+  writeOfflineJson(`${PLAN_CACHE_KEY}_${uid}`, plan);
+}
+
+export function getOfflineCachedPlan(uid: string): FitnessPlan | null {
+  return readOfflineJson<FitnessPlan>(`${PLAN_CACHE_KEY}_${uid}`);
+}
+
+export async function getUserDocument(uid: string): Promise<UserDocument | null> {
+  const path = `users/${uid}`;
+  const ref = doc(db, 'users', uid);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    const data = snap.data() as UserDocument;
+    writeOfflineJson(`${USER_CACHE_KEY}_${uid}`, data);
+    return data;
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      try {
+        const cachedSnap = await getDocFromCache(ref);
+        if (cachedSnap.exists()) {
+          return cachedSnap.data() as UserDocument;
+        }
+      } catch {
+        // Fall back to localStorage cache
+      }
+      const localCached = readOfflineJson<UserDocument>(`${USER_CACHE_KEY}_${uid}`);
+      if (localCached) return localCached;
+    }
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveUserOnboarding(
+  uid: string,
+  email: string,
+  displayName: string,
+  profile: UserProfileAnswers,
+  targets: CalculatedTargets,
+  existingPreferences?: UserPreferences,
+  avatarStyle?: AvatarStyle
+): Promise<UserDocument> {
+  const path = `users/${uid}`;
+  const docRef = doc(db, 'users', uid);
+  const resolvedAvatar: AvatarStyle =
+    avatarStyle ?? (profile.gender === 'female' ? 'female' : 'male');
+  const preferences: UserPreferences = existingPreferences ?? {
+    weightUnit: 'kg',
+    heightUnit: 'cm',
+    workoutReminders: true,
+    waterReminders: true,
+    foodNameDisplay: 'both',
+  };
+
+  try {
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) {
+      const payload = {
+        uid,
+        email: email.slice(0, 200),
+        displayName: (profile.name || displayName || 'Athlete').slice(0, 120),
+        onboardingCompleted: true,
+        profile,
+        avatarStyle: resolvedAvatar,
+        preferences,
+        targets,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(docRef, payload);
+      writeOfflineJson(`${USER_CACHE_KEY}_${uid}`, payload);
+      return payload as UserDocument;
+    } else {
+      await updateDoc(docRef, {
+        onboardingCompleted: true,
+        profile,
+        avatarStyle: resolvedAvatar,
+        targets,
+        displayName: (profile.name || displayName || 'Athlete').slice(0, 120),
+        updatedAt: serverTimestamp(),
+      });
+      const prev = snap.data() as UserDocument;
+      const merged = {
+        ...prev,
+        onboardingCompleted: true,
+        profile,
+        avatarStyle: resolvedAvatar,
+        targets,
+        displayName: (profile.name || displayName || 'Athlete').slice(0, 120),
+      };
+      writeOfflineJson(`${USER_CACHE_KEY}_${uid}`, merged);
+      return merged;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateUserPreferences(
+  uid: string,
+  preferences: UserPreferences
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      preferences,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) return;
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function savePhoneVerification(
+  uid: string,
+  phoneNumber: string,
+  phoneVerified: boolean
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      phoneNumber: phoneNumber.slice(0, 25),
+      phoneVerified,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function saveReminderSettings(
+  uid: string,
+  reminders: ReminderSettings
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      reminders,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) return;
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function markPermissionsPrompted(uid: string): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      permissionsPrompted: true,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) return;
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function getCurrentPlan(uid: string): Promise<FitnessPlan | null> {
+  const path = `users/${uid}/plans/current`;
+  const ref = doc(db, 'users', uid, 'plans', 'current');
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const plan = snap.data() as FitnessPlan;
+      cachePlanOffline(uid, plan);
+      return plan;
+    }
+    return getOfflineCachedPlan(uid);
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      try {
+        const cachedSnap = await getDocFromCache(ref);
+        if (cachedSnap.exists()) return cachedSnap.data() as FitnessPlan;
+      } catch {
+        // Fall back to localStorage
+      }
+      return getOfflineCachedPlan(uid);
+    }
+    const cached = getOfflineCachedPlan(uid);
+    if (cached) return cached;
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveCurrentPlan(
+  uid: string,
+  plan: Omit<FitnessPlan, 'ownerId' | 'generatedAt' | 'updatedAt'>
+): Promise<FitnessPlan> {
+  const path = `users/${uid}/plans/current`;
+  const ref = doc(db, 'users', uid, 'plans', 'current');
+  const serializablePlan: FitnessPlan = {
+    ownerId: uid,
+    targets: plan.targets,
+    weeklyWorkouts: plan.weeklyWorkouts.slice(0, 7),
+    dailyMeals: plan.dailyMeals,
+    tips: plan.tips.slice(0, 10),
+  };
+
+  try {
+    const existingSnap = await getDoc(ref);
+    if (!existingSnap.exists()) {
+      await setDoc(ref, {
+        ...serializablePlan,
+        generatedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        targets: serializablePlan.targets,
+        weeklyWorkouts: serializablePlan.weeklyWorkouts,
+        dailyMeals: serializablePlan.dailyMeals,
+        tips: serializablePlan.tips,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    cachePlanOffline(uid, serializablePlan);
+    return serializablePlan;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+function emptyDailyLog(uid: string, dateKey: string): DailyLog {
+  return {
+    ownerId: uid,
+    date: dateKey,
+    waterGlasses: 0,
+    steps: 0,
+    sleepHours: 0,
+    weightKg: null,
+    meals: [],
+  };
+}
+
+export async function getDailyLog(uid: string, dateKey: string): Promise<DailyLog> {
+  const path = `users/${uid}/dailyLogs/${dateKey}`;
+  const ref = doc(db, 'users', uid, 'dailyLogs', dateKey);
+  const cacheKey = `${DAILY_LOG_CACHE_KEY}_${uid}_${dateKey}`;
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const log = snap.data() as DailyLog;
+      writeOfflineJson(cacheKey, log);
+      return log;
+    }
+    return readOfflineJson<DailyLog>(cacheKey) ?? emptyDailyLog(uid, dateKey);
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      try {
+        const cachedSnap = await getDocFromCache(ref);
+        if (cachedSnap.exists()) {
+          return cachedSnap.data() as DailyLog;
+        }
+      } catch {
+        // Fall through to localStorage or clean empty log
+      }
+      return readOfflineJson<DailyLog>(cacheKey) ?? emptyDailyLog(uid, dateKey);
+    }
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function getRecentDailyLogs(uid: string, maxDays = 30): Promise<DailyLog[]> {
+  const path = `users/${uid}/dailyLogs`;
+  const cacheKey = `${RECENT_LOGS_CACHE_KEY}_${uid}`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'dailyLogs'),
+      where('ownerId', '==', uid),
+      limit(90)
+    );
+    const snap = await getDocs(q);
+    const sorted = snap.docs
+      .map((d) => d.data() as DailyLog)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-maxDays);
+    writeOfflineJson(cacheKey, sorted);
+    return sorted;
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      return readOfflineJson<DailyLog[]>(cacheKey) ?? [];
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function upsertDailyLog(
+  uid: string,
+  dateKey: string,
+  logData: DailyLog
+): Promise<void> {
+  const path = `users/${uid}/dailyLogs/${dateKey}`;
+  const ref = doc(db, 'users', uid, 'dailyLogs', dateKey);
+  const safePayload = {
+    ownerId: uid,
+    date: dateKey,
+    waterGlasses: Math.min(50, Math.max(0, Number(logData.waterGlasses) || 0)),
+    steps: Math.min(200000, Math.max(0, Math.round(Number(logData.steps) || 0))),
+    sleepHours: Math.min(24, Math.max(0, Number(logData.sleepHours) || 0)),
+    weightKg:
+      logData.weightKg !== null && logData.weightKg !== undefined
+        ? Math.min(400, Math.max(20, Number(logData.weightKg)))
+        : null,
+    meals: logData.meals.slice(0, 60),
+    updatedAt: serverTimestamp(),
+  };
+
+  writeOfflineJson(`${DAILY_LOG_CACHE_KEY}_${uid}_${dateKey}`, {
+    ownerId: uid,
+    date: dateKey,
+    waterGlasses: safePayload.waterGlasses,
+    steps: safePayload.steps,
+    sleepHours: safePayload.sleepHours,
+    weightKg: safePayload.weightKg,
+    meals: safePayload.meals,
+  });
+
+  try {
+    let docExists = false;
+    try {
+      const snap = await getDoc(ref);
+      docExists = snap.exists();
+    } catch (readErr) {
+      if (!isOfflineOrUnavailableError(readErr)) throw readErr;
+      try {
+        const cached = await getDocFromCache(ref);
+        docExists = cached.exists();
+      } catch {
+        docExists = false;
+      }
+    }
+
+    if (!docExists) {
+      await setDoc(ref, safePayload);
+    } else {
+      await updateDoc(ref, {
+        waterGlasses: safePayload.waterGlasses,
+        steps: safePayload.steps,
+        sleepHours: safePayload.sleepHours,
+        weightKg: safePayload.weightKg,
+        meals: safePayload.meals,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) return;
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+function getTimestampMillis(ts: unknown): number {
+  if (ts && typeof ts === 'object' && 'toMillis' in ts && typeof (ts as { toMillis: unknown }).toMillis === 'function') {
+    return (ts as { toMillis: () => number }).toMillis();
+  }
+  return 0;
+}
+
+export async function getWorkoutHistory(uid: string): Promise<WorkoutSessionRecord[]> {
+  const path = `users/${uid}/workoutSessions`;
+  const cacheKey = `${WORKOUTS_CACHE_KEY}_${uid}`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'workoutSessions'),
+      where('ownerId', '==', uid),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    const sorted = snap.docs
+      .map((d) => ({
+        ...(d.data() as Omit<WorkoutSessionRecord, 'id'>),
+        id: d.id,
+      }))
+      .sort(
+        (a, b) =>
+          getTimestampMillis(b.completedAt) - getTimestampMillis(a.completedAt) ||
+          b.date.localeCompare(a.date)
+      );
+    writeOfflineJson(cacheKey, sorted);
+    return sorted;
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      return readOfflineJson<WorkoutSessionRecord[]>(cacheKey) ?? [];
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addWorkoutSession(
+  uid: string,
+  session: Omit<WorkoutSessionRecord, 'id' | 'ownerId' | 'completedAt'>
+): Promise<WorkoutSessionRecord> {
+  const path = `users/${uid}/workoutSessions`;
+  try {
+    const docRef = await addDoc(collection(db, 'users', uid, 'workoutSessions'), {
+      ownerId: uid,
+      dayTitle: session.dayTitle.slice(0, 160),
+      date: session.date,
+      durationMinutes: Math.max(1, Math.min(600, Math.round(session.durationMinutes))),
+      exercisesCompleted: Math.max(0, Math.min(100, Math.round(session.exercisesCompleted))),
+      totalSetsCompleted: Math.max(0, Math.min(500, Math.round(session.totalSetsCompleted))),
+      notes: (session.notes || '').slice(0, 500),
+      completedAt: serverTimestamp(),
+    });
+    return {
+      ...session,
+      id: docRef.id,
+      ownerId: uid,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function getCustomFoods(uid: string): Promise<FoodItem[]> {
+  const path = `users/${uid}/customFoods`;
+  const cacheKey = `${CUSTOM_FOODS_CACHE_KEY}_${uid}`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'customFoods'),
+      where('ownerId', '==', uid),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    const items = snap.docs
+      .sort((a, b) => getTimestampMillis(b.data().createdAt) - getTimestampMillis(a.data().createdAt))
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          bengaliName: String(data.bengaliName || ''),
+          englishName: String(data.name || ''),
+          category: String(data.category || 'Custom'),
+          servingSize: Number(data.servingSize || 100),
+          servingUnit: (data.servingUnit === 'ml' ? 'ml' : 'g') as 'g' | 'ml',
+          calories: Number(data.calories || 0),
+          protein: Number(data.protein || 0),
+          carbs: Number(data.carbs || 0),
+          fat: Number(data.fat || 0),
+          fibre: Number(data.fibre || 0),
+          servingNote: String(data.servingNote || '1 custom serving'),
+          isCustom: true,
+        };
+      });
+    writeOfflineJson(cacheKey, items);
+    return items;
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      return readOfflineJson<FoodItem[]>(cacheKey) ?? [];
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function createCustomFood(
+  uid: string,
+  food: {
+    name: string;
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+    fibre?: number;
+    servingSize?: number;
+  }
+): Promise<FoodItem> {
+  const path = `users/${uid}/customFoods`;
+  try {
+    const payload = {
+      ownerId: uid,
+      name: food.name.trim().slice(0, 120),
+      bengaliName: '',
+      category: 'Custom',
+      servingSize: Math.max(1, Number(food.servingSize) || 100),
+      servingUnit: 'g',
+      calories: Math.max(0, Number(food.calories) || 0),
+      protein: Math.max(0, Number(food.protein) || 0),
+      carbs: Math.max(0, Number(food.carbs) || 0),
+      fat: Math.max(0, Number(food.fat) || 0),
+      fibre: Math.max(0, Number(food.fibre) || 0),
+      servingNote: 'Custom food entry',
+      createdAt: serverTimestamp(),
+    };
+    const docRef = await addDoc(collection(db, 'users', uid, 'customFoods'), payload);
+    return {
+      id: docRef.id,
+      bengaliName: '',
+      englishName: payload.name,
+      category: 'Custom',
+      servingSize: payload.servingSize,
+      servingUnit: 'g',
+      calories: payload.calories,
+      protein: payload.protein,
+      carbs: payload.carbs,
+      fat: payload.fat,
+      fibre: payload.fibre,
+      servingNote: payload.servingNote,
+      isCustom: true,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function getCoachMessages(uid: string): Promise<CoachMessageRecord[]> {
+  const path = `users/${uid}/coachMessages`;
+  const cacheKey = `${COACH_CACHE_KEY}_${uid}`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'coachMessages'),
+      where('ownerId', '==', uid),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    const messages = snap.docs
+      .map((d) => ({
+        ...(d.data() as Omit<CoachMessageRecord, 'id'>),
+        id: d.id,
+      }))
+      .sort((a, b) => getTimestampMillis(a.createdAt) - getTimestampMillis(b.createdAt));
+    writeOfflineJson(cacheKey, messages);
+    return messages;
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      return readOfflineJson<CoachMessageRecord[]>(cacheKey) ?? [];
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addCoachMessage(
+  uid: string,
+  role: 'user' | 'assistant',
+  text: string
+): Promise<CoachMessageRecord> {
+  const path = `users/${uid}/coachMessages`;
+  try {
+    const trimmed = text.trim().slice(0, 6000);
+    const docRef = await addDoc(collection(db, 'users', uid, 'coachMessages'), {
+      ownerId: uid,
+      role,
+      text: trimmed,
+      createdAt: serverTimestamp(),
+    });
+    return {
+      id: docRef.id,
+      ownerId: uid,
+      role,
+      text: trimmed,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function clearCoachHistory(uid: string): Promise<void> {
+  const path = `users/${uid}/coachMessages`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'coachMessages'),
+      where('ownerId', '==', uid),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, 'users', uid, 'coachMessages', d.id))));
+    writeOfflineJson(`${COACH_CACHE_KEY}_${uid}`, []);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function getRecentActivityDays(
+  uid: string,
+  maxDays = 14
+): Promise<ActivityDayRecord[]> {
+  const path = `users/${uid}/activity`;
+  const cacheKey = `${ACTIVITY_CACHE_KEY}_${uid}`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'activity'),
+      where('ownerId', '==', uid),
+      limit(30)
+    );
+    const snap = await getDocs(q);
+    const rows = snap.docs
+      .map((d) => d.data() as ActivityDayRecord)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-maxDays);
+    writeOfflineJson(cacheKey, rows);
+    return rows;
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      return readOfflineJson<ActivityDayRecord[]>(cacheKey) ?? [];
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function upsertActivityDay(
+  uid: string,
+  record: Omit<ActivityDayRecord, 'ownerId' | 'updatedAt'>
+): Promise<ActivityDayRecord> {
+  const path = `users/${uid}/activity/${record.date}`;
+  const ref = doc(db, 'users', uid, 'activity', record.date);
+  const cleanPayload: Omit<ActivityDayRecord, 'updatedAt'> = {
+    ownerId: uid,
+    date: record.date,
+    steps: Math.min(200000, Math.max(0, Math.round(Number(record.steps) || 0))),
+    distanceKm: Math.min(250, Math.max(0, Number(record.distanceKm) || 0)),
+    caloriesBurned: Math.min(15000, Math.max(0, Math.round(Number(record.caloriesBurned) || 0))),
+    stepGoal: Math.min(50000, Math.max(1000, Math.round(Number(record.stepGoal) || 8000))),
+    fatBurnTargetKcal: Math.min(5000, Math.max(0, Math.round(Number(record.fatBurnTargetKcal) || 200))),
+    sleepHours: Math.min(24, Math.max(0, Number(record.sleepHours) || 0)),
+    sleepQuality: (record.sleepQuality || '').slice(0, 40),
+    ...(record.bedtime ? { bedtime: record.bedtime.slice(0, 10) } : {}),
+    ...(record.wakeTime ? { wakeTime: record.wakeTime.slice(0, 10) } : {}),
+    ...(record.sleepStages ? { sleepStages: record.sleepStages } : {}),
+    source: record.source,
+    ...(record.syncedAt ? { syncedAt: record.syncedAt.slice(0, 50) } : {}),
+  };
+
+  // Update offline cache immediately
+  const cached = readOfflineJson<ActivityDayRecord[]>(`${ACTIVITY_CACHE_KEY}_${uid}`) ?? [];
+  const nextCached = [
+    ...cached.filter((c) => c.date !== cleanPayload.date),
+    cleanPayload,
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  writeOfflineJson(`${ACTIVITY_CACHE_KEY}_${uid}`, nextCached);
+
+  try {
+    await setDoc(ref, {
+      ...cleanPayload,
+      updatedAt: serverTimestamp(),
+    });
+    return cleanPayload;
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      return cleanPayload;
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function getCustomWorkouts(uid: string): Promise<CustomWorkoutItem[]> {
+  const path = `users/${uid}/customWorkouts`;
+  const cacheKey = `${CUSTOM_WORKOUTS_CACHE_KEY}_${uid}`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'customWorkouts'),
+      where('ownerId', '==', uid),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    const items = snap.docs
+      .map((d) => ({
+        ...(d.data() as Omit<CustomWorkoutItem, 'id'>),
+        id: d.id,
+      }))
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    writeOfflineJson(cacheKey, items);
+    return items;
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      return readOfflineJson<CustomWorkoutItem[]>(cacheKey) ?? [];
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveCustomWorkoutItem(
+  uid: string,
+  item: Omit<CustomWorkoutItem, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'> & { id?: string }
+): Promise<CustomWorkoutItem> {
+  const id = item.id || `cw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const path = `users/${uid}/customWorkouts/${id}`;
+  const ref = doc(db, 'users', uid, 'customWorkouts', id);
+  const cleanDays = Array.from(new Set(item.days.filter((d) => d >= 0 && d <= 6))).slice(0, 7);
+  const safeBase = {
+    ownerId: uid,
+    exerciseId: item.exerciseId.slice(0, 80),
+    name: item.name.slice(0, 120),
+    days: cleanDays.length > 0 ? cleanDays : [1, 3, 5],
+    sets: Math.min(20, Math.max(1, Math.round(item.sets || 3))),
+    reps: String(item.reps || '10-12').slice(0, 40),
+    restSeconds: Math.min(600, Math.max(0, Math.round(item.restSeconds || 45))),
+    order: Math.min(500, Math.max(0, Math.round(item.order || 0))),
+  };
+
+  try {
+    if (item.id) {
+      await updateDoc(ref, {
+        ...safeBase,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ...safeBase,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return { ...safeBase, id };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCustomWorkoutItem(uid: string, workoutId: string): Promise<void> {
+  const path = `users/${uid}/customWorkouts/${workoutId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'customWorkouts', workoutId));
+    const cached = readOfflineJson<CustomWorkoutItem[]>(`${CUSTOM_WORKOUTS_CACHE_KEY}_${uid}`) ?? [];
+    writeOfflineJson(
+      `${CUSTOM_WORKOUTS_CACHE_KEY}_${uid}`,
+      cached.filter((c) => c.id !== workoutId)
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function submitBetaFeedback(
+  record: Omit<BetaFeedbackRecord, 'id' | 'timestamp'>
+): Promise<string> {
+  const id = `fb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const path = `beta_feedback/${id}`;
+  const payload: Record<string, unknown> = {
+    userId: record.userId,
+    screen: record.screen.slice(0, 80),
+    type: record.type,
+    rating: Math.min(5, Math.max(1, Math.round(record.rating || 5))),
+    text: record.text.trim().slice(0, 3000),
+    appVersion: record.appVersion.slice(0, 40),
+    deviceModel: record.deviceModel.slice(0, 160),
+    androidVersion: record.androidVersion.slice(0, 60),
+    timestamp: serverTimestamp(),
+  };
+  if (record.screenshotDataUrl && record.screenshotDataUrl.length <= 450000) {
+    payload.screenshotDataUrl = record.screenshotDataUrl;
+  }
+  try {
+    await setDoc(doc(db, 'beta_feedback', id), payload);
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateDay7CheckInStatus(
+  uid: string,
+  status: 'completed' | 'dismissed'
+): Promise<void> {
+  const path = `users/${uid}`;
+  const nowIso = new Date().toISOString();
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      ...(status === 'completed'
+        ? { day7CheckInCompletedAt: nowIso }
+        : { day7CheckInDismissedAt: nowIso }),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) return;
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAllUserDataAndAccount(user: User): Promise<void> {
+  const uid = user.uid;
+  const subcollections = [
+    'plans',
+    'dailyLogs',
+    'activity',
+    'customWorkouts',
+    'workoutSessions',
+    'customFoods',
+    'coachMessages',
+  ];
+
+  for (const sub of subcollections) {
+    try {
+      const q = query(collection(db, 'users', uid, sub), limit(150));
+      const snap = await getDocs(q);
+      await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, 'users', uid, sub, d.id))));
+    } catch {
+      // Continue wiping remaining data even if one subcollection is empty
+    }
+  }
+
+  await deleteDoc(doc(db, 'users', uid));
+
+  // Clear local caches for this user
+  try {
+    const keysToClear = [
+      `${PLAN_CACHE_KEY}_${uid}`,
+      `${USER_CACHE_KEY}_${uid}`,
+      `${RECENT_LOGS_CACHE_KEY}_${uid}`,
+      `${WORKOUTS_CACHE_KEY}_${uid}`,
+      `${CUSTOM_FOODS_CACHE_KEY}_${uid}`,
+      `${COACH_CACHE_KEY}_${uid}`,
+      `${ACTIVITY_CACHE_KEY}_${uid}`,
+      `${CUSTOM_WORKOUTS_CACHE_KEY}_${uid}`,
+    ];
+    for (const k of keysToClear) {
+      window.localStorage.removeItem(k);
+    }
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const k = window.localStorage.key(i);
+      if (k && k.includes(uid)) {
+        window.localStorage.removeItem(k);
+      }
+    }
+  } catch {
+    // Ignore localStorage cleanup errors
+  }
+
+  await deleteUser(user);
+}

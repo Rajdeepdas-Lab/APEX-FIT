@@ -1,0 +1,6 @@
+{
+  "name": "APEX FIT",
+  "description": "Personal fitness, nutrition and AI coaching app.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

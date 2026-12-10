@@ -1,0 +1,205 @@
+{
+  "entities": {
+    "UserDocument": {
+      "title": "UserDocument",
+      "description": "User profile, onboarding answers, avatar style, preferences, and calculated nutrition targets.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "onboardingCompleted": { "type": "boolean" },
+        "profile": { "type": "object" },
+        "avatarStyle": { "type": "string", "enum": ["male", "female"] },
+        "preferences": { "type": "object" },
+        "targets": { "type": "object" },
+        "phoneNumber": { "type": "string", "maxLength": 25 },
+        "phoneVerified": { "type": "boolean" },
+        "reminders": { "type": "object" },
+        "permissionsPrompted": { "type": "boolean" },
+        "day7CheckInCompletedAt": { "type": "string", "maxLength": 50 },
+        "day7CheckInDismissedAt": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "onboardingCompleted", "profile", "preferences", "targets", "createdAt", "updatedAt"]
+    },
+    "FitnessPlan": {
+      "title": "FitnessPlan",
+      "description": "AI-generated personalized weekly workout and Bengali-friendly meal plan.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targets": { "type": "object" },
+        "weeklyWorkouts": { "type": "array" },
+        "dailyMeals": { "type": "object" },
+        "tips": { "type": "array" },
+        "generatedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "targets", "weeklyWorkouts", "dailyMeals", "tips", "generatedAt", "updatedAt"]
+    },
+    "DailyLog": {
+      "title": "DailyLog",
+      "description": "Daily nutrition, water, steps, sleep, and weight tracker document keyed by YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "waterGlasses": { "type": "number" },
+        "steps": { "type": "number" },
+        "sleepHours": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "meals": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "waterGlasses", "steps", "sleepHours", "meals", "updatedAt"]
+    },
+    "ActivityDay": {
+      "title": "ActivityDay",
+      "description": "Daily steps, walking calories, fat-burn target, sleep hours, and sleep stage breakdown keyed by YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "steps": { "type": "number" },
+        "distanceKm": { "type": "number" },
+        "caloriesBurned": { "type": "number" },
+        "stepGoal": { "type": "number" },
+        "fatBurnTargetKcal": { "type": "number" },
+        "sleepHours": { "type": "number" },
+        "sleepQuality": { "type": "string", "maxLength": 40 },
+        "bedtime": { "type": "string", "maxLength": 10 },
+        "wakeTime": { "type": "string", "maxLength": 10 },
+        "sleepStages": { "type": "object" },
+        "source": { "type": "string", "enum": ["health_connect", "sample", "manual"] },
+        "syncedAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "steps", "distanceKm", "caloriesBurned", "stepGoal", "fatBurnTargetKcal", "sleepHours", "source", "updatedAt"]
+    },
+    "CustomWorkout": {
+      "title": "CustomWorkout",
+      "description": "User-built custom plan workout item.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "exerciseId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "days": { "type": "array" },
+        "sets": { "type": "number" },
+        "reps": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "restSeconds": { "type": "number" },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "exerciseId", "name", "days", "sets", "reps", "restSeconds", "order", "createdAt", "updatedAt"]
+    },
+    "WorkoutSession": {
+      "title": "WorkoutSession",
+      "description": "Completed workout session record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dayTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "durationMinutes": { "type": "number" },
+        "exercisesCompleted": { "type": "number" },
+        "totalSetsCompleted": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "dayTitle", "date", "durationMinutes", "exercisesCompleted", "totalSetsCompleted", "completedAt"]
+    },
+    "CustomFood": {
+      "title": "CustomFood",
+      "description": "User-created custom food entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "bengaliName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "servingSize": { "type": "number" },
+        "servingUnit": { "type": "string", "maxLength": 10 },
+        "calories": { "type": "number" },
+        "protein": { "type": "number" },
+        "carbs": { "type": "number" },
+        "fat": { "type": "number" },
+        "fibre": { "type": "number" },
+        "servingNote": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "servingSize", "calories", "protein", "carbs", "fat", "createdAt"]
+    },
+    "CoachMessage": {
+      "title": "CoachMessage",
+      "description": "AI coach conversation message scoped to the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 6000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "text", "createdAt"]
+    },
+    "BetaFeedback": {
+      "title": "BetaFeedback",
+      "description": "Write-only beta bug report or user feedback submission.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "screen": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "type": { "type": "string", "enum": ["bug", "confusing", "idea", "love_it"] },
+        "rating": { "type": "number" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "appVersion": { "type": "string", "maxLength": 40 },
+        "deviceModel": { "type": "string", "maxLength": 160 },
+        "androidVersion": { "type": "string", "maxLength": 60 },
+        "screenshotDataUrl": { "type": "string", "maxLength": 450000 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "screen", "type", "rating", "text", "appVersion", "deviceModel", "androidVersion", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserDocument" },
+      "description": "Private user profile, onboarding data, preferences, and nutrition targets."
+    },
+    "/users/{userId}/plans/{planId}": {
+      "schema": { "$ref": "#/entities/FitnessPlan" },
+      "description": "User's generated workout and meal plans."
+    },
+    "/users/{userId}/dailyLogs/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyLog" },
+      "description": "Daily food, water, steps, sleep, and weight logs keyed by date."
+    },
+    "/users/{userId}/activity/{dateKey}": {
+      "schema": { "$ref": "#/entities/ActivityDay" },
+      "description": "Daily steps, walking calorie burn, and sleep stage data keyed by date."
+    },
+    "/users/{userId}/customWorkouts/{workoutId}": {
+      "schema": { "$ref": "#/entities/CustomWorkout" },
+      "description": "User's custom plan exercises."
+    },
+    "/users/{userId}/workoutSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/WorkoutSession" },
+      "description": "Completed workout history records."
+    },
+    "/users/{userId}/customFoods/{foodId}": {
+      "schema": { "$ref": "#/entities/CustomFood" },
+      "description": "User-added custom foods."
+    },
+    "/users/{userId}/coachMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/CoachMessage" },
+      "description": "Persisted AI coach chat history."
+    },
+    "/beta_feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/BetaFeedback" },
+      "description": "Private create-only beta feedback submissions."
+    }
+  }
+}
