@@ -15,7 +15,9 @@ import {
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const user = auth.currentUser;
   if (!user) {
-    throw new Error('Please sign in first.');
+    throw new Error(
+      'Live AI features require Google sign-in or Firebase Anonymous Auth. Manual food logging, workouts, custom plans, and activity tracking work offline in Beta Guest mode.'
+    );
   }
   const token = await user.getIdToken();
   return {

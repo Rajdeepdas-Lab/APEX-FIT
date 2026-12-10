@@ -40,6 +40,9 @@ export const db = dbInstance;
 
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+// NOTE: Production and preview hostnames (including `aplex-fit.netlify.app`)
+// must be listed under Firebase Console -> Authentication -> Settings -> Authorized domains
+// so Google Sign-In works without `auth/unauthorized-domain`.
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export async function testFirestoreConnection(): Promise<boolean> {

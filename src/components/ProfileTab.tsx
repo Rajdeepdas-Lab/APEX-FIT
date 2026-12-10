@@ -207,7 +207,9 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               <h2 className="text-lg font-bold text-white">
                 {profile.name || userDoc.displayName}
               </h2>
-              <p className="text-xs text-[#A1A1AA] mt-0.5">{userDoc.email}</p>
+              <p className="text-xs text-[#A1A1AA] mt-0.5">
+                {userDoc.email || 'Beta Guest · Saved on this device'}
+              </p>
             </div>
             <div className="text-right tabular-nums bg-black/75 border border-[#222222] rounded-xl px-2.5 py-1">
               <div className="text-[10px] text-[#A1A1AA]">BMI</div>

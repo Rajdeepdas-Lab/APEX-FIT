@@ -13,8 +13,9 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { deleteUser, User } from 'firebase/auth';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { deleteUser, signOut, User } from 'firebase/auth';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { clearLocalBetaGuest, LOCAL_GUEST_UID } from './authService';
 import {
   ActivityDayRecord,
   AvatarStyle,
@@ -64,6 +65,20 @@ function readOfflineJson<T>(key: string): T | null {
   return null;
 }
 
+function isGuestSessionUid(uid: string): boolean {
+  return uid === LOCAL_GUEST_UID || Boolean(auth.currentUser?.isAnonymous);
+}
+
+function updateStoredUserDoc(uid: string, patch: Partial<UserDocument>): void {
+  const prev = readOfflineJson<UserDocument>(`${USER_CACHE_KEY}_${uid}`);
+  if (!prev) return;
+  writeOfflineJson(`${USER_CACHE_KEY}_${uid}`, {
+    ...prev,
+    ...patch,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 function isOfflineOrUnavailableError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const code = 'code' in error ? String((error as { code: unknown }).code) : '';
@@ -88,6 +103,9 @@ export function getOfflineCachedPlan(uid: string): FitnessPlan | null {
 }
 
 export async function getUserDocument(uid: string): Promise<UserDocument | null> {
+  if (isGuestSessionUid(uid)) {
+    return readOfflineJson<UserDocument>(`${USER_CACHE_KEY}_${uid}`);
+  }
   const path = `users/${uid}`;
   const ref = doc(db, 'users', uid);
   try {
@@ -133,6 +151,26 @@ export async function saveUserOnboarding(
     waterReminders: true,
     foodNameDisplay: 'both',
   };
+
+  if (isGuestSessionUid(uid)) {
+    const prev = readOfflineJson<UserDocument>(`${USER_CACHE_KEY}_${uid}`);
+    const nowIso = new Date().toISOString();
+    const guestDoc: UserDocument = {
+      ...(prev || {}),
+      uid,
+      email: email.slice(0, 200),
+      displayName: (profile.name || displayName || 'Beta Tester').slice(0, 120),
+      onboardingCompleted: true,
+      profile,
+      avatarStyle: resolvedAvatar,
+      preferences,
+      targets,
+      createdAt: prev?.createdAt ?? nowIso,
+      updatedAt: nowIso,
+    };
+    writeOfflineJson(`${USER_CACHE_KEY}_${uid}`, guestDoc);
+    return guestDoc;
+  }
 
   try {
     const snap = await getDoc(docRef);
@@ -182,6 +220,8 @@ export async function updateUserPreferences(
   uid: string,
   preferences: UserPreferences
 ): Promise<void> {
+  updateStoredUserDoc(uid, { preferences });
+  if (isGuestSessionUid(uid)) return;
   const path = `users/${uid}`;
   try {
     await updateDoc(doc(db, 'users', uid), {
@@ -199,6 +239,8 @@ export async function savePhoneVerification(
   phoneNumber: string,
   phoneVerified: boolean
 ): Promise<void> {
+  updateStoredUserDoc(uid, { phoneNumber: phoneNumber.slice(0, 25), phoneVerified });
+  if (isGuestSessionUid(uid)) return;
   const path = `users/${uid}`;
   try {
     await updateDoc(doc(db, 'users', uid), {
@@ -215,6 +257,8 @@ export async function saveReminderSettings(
   uid: string,
   reminders: ReminderSettings
 ): Promise<void> {
+  updateStoredUserDoc(uid, { reminders });
+  if (isGuestSessionUid(uid)) return;
   const path = `users/${uid}`;
   try {
     await updateDoc(doc(db, 'users', uid), {
@@ -228,6 +272,8 @@ export async function saveReminderSettings(
 }
 
 export async function markPermissionsPrompted(uid: string): Promise<void> {
+  updateStoredUserDoc(uid, { permissionsPrompted: true });
+  if (isGuestSessionUid(uid)) return;
   const path = `users/${uid}`;
   try {
     await updateDoc(doc(db, 'users', uid), {
@@ -241,6 +287,9 @@ export async function markPermissionsPrompted(uid: string): Promise<void> {
 }
 
 export async function getCurrentPlan(uid: string): Promise<FitnessPlan | null> {
+  if (isGuestSessionUid(uid)) {
+    return getOfflineCachedPlan(uid);
+  }
   const path = `users/${uid}/plans/current`;
   const ref = doc(db, 'users', uid, 'plans', 'current');
   try {
@@ -281,6 +330,11 @@ export async function saveCurrentPlan(
     tips: plan.tips.slice(0, 10),
   };
 
+  if (isGuestSessionUid(uid)) {
+    cachePlanOffline(uid, serializablePlan);
+    return serializablePlan;
+  }
+
   try {
     const existingSnap = await getDoc(ref);
     if (!existingSnap.exists()) {
@@ -318,9 +372,12 @@ function emptyDailyLog(uid: string, dateKey: string): DailyLog {
 }
 
 export async function getDailyLog(uid: string, dateKey: string): Promise<DailyLog> {
+  const cacheKey = `${DAILY_LOG_CACHE_KEY}_${uid}_${dateKey}`;
+  if (isGuestSessionUid(uid)) {
+    return readOfflineJson<DailyLog>(cacheKey) ?? emptyDailyLog(uid, dateKey);
+  }
   const path = `users/${uid}/dailyLogs/${dateKey}`;
   const ref = doc(db, 'users', uid, 'dailyLogs', dateKey);
-  const cacheKey = `${DAILY_LOG_CACHE_KEY}_${uid}_${dateKey}`;
   try {
     const snap = await getDoc(ref);
     if (snap.exists()) {
@@ -348,6 +405,9 @@ export async function getDailyLog(uid: string, dateKey: string): Promise<DailyLo
 export async function getRecentDailyLogs(uid: string, maxDays = 30): Promise<DailyLog[]> {
   const path = `users/${uid}/dailyLogs`;
   const cacheKey = `${RECENT_LOGS_CACHE_KEY}_${uid}`;
+  if (isGuestSessionUid(uid)) {
+    return (readOfflineJson<DailyLog[]>(cacheKey) ?? []).slice(-maxDays);
+  }
   try {
     const q = query(
       collection(db, 'users', uid, 'dailyLogs'),
@@ -390,7 +450,7 @@ export async function upsertDailyLog(
     updatedAt: serverTimestamp(),
   };
 
-  writeOfflineJson(`${DAILY_LOG_CACHE_KEY}_${uid}_${dateKey}`, {
+  const offlineLog: DailyLog = {
     ownerId: uid,
     date: dateKey,
     waterGlasses: safePayload.waterGlasses,
@@ -398,7 +458,16 @@ export async function upsertDailyLog(
     sleepHours: safePayload.sleepHours,
     weightKg: safePayload.weightKg,
     meals: safePayload.meals,
-  });
+  };
+  writeOfflineJson(`${DAILY_LOG_CACHE_KEY}_${uid}_${dateKey}`, offlineLog);
+
+  const prevRecent = readOfflineJson<DailyLog[]>(`${RECENT_LOGS_CACHE_KEY}_${uid}`) ?? [];
+  const nextRecent = [...prevRecent.filter((l) => l.date !== dateKey), offlineLog]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-30);
+  writeOfflineJson(`${RECENT_LOGS_CACHE_KEY}_${uid}`, nextRecent);
+
+  if (isGuestSessionUid(uid)) return;
 
   try {
     let docExists = false;
@@ -443,6 +512,9 @@ function getTimestampMillis(ts: unknown): number {
 export async function getWorkoutHistory(uid: string): Promise<WorkoutSessionRecord[]> {
   const path = `users/${uid}/workoutSessions`;
   const cacheKey = `${WORKOUTS_CACHE_KEY}_${uid}`;
+  if (isGuestSessionUid(uid)) {
+    return readOfflineJson<WorkoutSessionRecord[]>(cacheKey) ?? [];
+  }
   try {
     const q = query(
       collection(db, 'users', uid, 'workoutSessions'),
@@ -475,6 +547,17 @@ export async function addWorkoutSession(
   session: Omit<WorkoutSessionRecord, 'id' | 'ownerId' | 'completedAt'>
 ): Promise<WorkoutSessionRecord> {
   const path = `users/${uid}/workoutSessions`;
+  if (isGuestSessionUid(uid)) {
+    const created: WorkoutSessionRecord = {
+      ...session,
+      id: `ws_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      ownerId: uid,
+      completedAt: new Date().toISOString(),
+    };
+    const prev = readOfflineJson<WorkoutSessionRecord[]>(`${WORKOUTS_CACHE_KEY}_${uid}`) ?? [];
+    writeOfflineJson(`${WORKOUTS_CACHE_KEY}_${uid}`, [created, ...prev].slice(0, 50));
+    return created;
+  }
   try {
     const docRef = await addDoc(collection(db, 'users', uid, 'workoutSessions'), {
       ownerId: uid,
@@ -499,6 +582,9 @@ export async function addWorkoutSession(
 export async function getCustomFoods(uid: string): Promise<FoodItem[]> {
   const path = `users/${uid}/customFoods`;
   const cacheKey = `${CUSTOM_FOODS_CACHE_KEY}_${uid}`;
+  if (isGuestSessionUid(uid)) {
+    return readOfflineJson<FoodItem[]>(cacheKey) ?? [];
+  }
   try {
     const q = query(
       collection(db, 'users', uid, 'customFoods'),
@@ -549,23 +635,47 @@ export async function createCustomFood(
   }
 ): Promise<FoodItem> {
   const path = `users/${uid}/customFoods`;
-  try {
-    const payload = {
-      ownerId: uid,
-      name: food.name.trim().slice(0, 120),
+  const payload = {
+    ownerId: uid,
+    name: food.name.trim().slice(0, 120),
+    bengaliName: '',
+    category: 'Custom',
+    servingSize: Math.max(1, Number(food.servingSize) || 100),
+    servingUnit: 'g' as const,
+    calories: Math.max(0, Number(food.calories) || 0),
+    protein: Math.max(0, Number(food.protein) || 0),
+    carbs: Math.max(0, Number(food.carbs) || 0),
+    fat: Math.max(0, Number(food.fat) || 0),
+    fibre: Math.max(0, Number(food.fibre) || 0),
+    servingNote: 'Custom food entry',
+  };
+
+  if (isGuestSessionUid(uid)) {
+    const created: FoodItem = {
+      id: `cf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       bengaliName: '',
+      englishName: payload.name,
       category: 'Custom',
-      servingSize: Math.max(1, Number(food.servingSize) || 100),
+      servingSize: payload.servingSize,
       servingUnit: 'g',
-      calories: Math.max(0, Number(food.calories) || 0),
-      protein: Math.max(0, Number(food.protein) || 0),
-      carbs: Math.max(0, Number(food.carbs) || 0),
-      fat: Math.max(0, Number(food.fat) || 0),
-      fibre: Math.max(0, Number(food.fibre) || 0),
-      servingNote: 'Custom food entry',
-      createdAt: serverTimestamp(),
+      calories: payload.calories,
+      protein: payload.protein,
+      carbs: payload.carbs,
+      fat: payload.fat,
+      fibre: payload.fibre,
+      servingNote: payload.servingNote,
+      isCustom: true,
     };
-    const docRef = await addDoc(collection(db, 'users', uid, 'customFoods'), payload);
+    const prev = readOfflineJson<FoodItem[]>(`${CUSTOM_FOODS_CACHE_KEY}_${uid}`) ?? [];
+    writeOfflineJson(`${CUSTOM_FOODS_CACHE_KEY}_${uid}`, [created, ...prev].slice(0, 50));
+    return created;
+  }
+
+  try {
+    const docRef = await addDoc(collection(db, 'users', uid, 'customFoods'), {
+      ...payload,
+      createdAt: serverTimestamp(),
+    });
     return {
       id: docRef.id,
       bengaliName: '',
@@ -589,6 +699,9 @@ export async function createCustomFood(
 export async function getCoachMessages(uid: string): Promise<CoachMessageRecord[]> {
   const path = `users/${uid}/coachMessages`;
   const cacheKey = `${COACH_CACHE_KEY}_${uid}`;
+  if (isGuestSessionUid(uid)) {
+    return readOfflineJson<CoachMessageRecord[]>(cacheKey) ?? [];
+  }
   try {
     const q = query(
       collection(db, 'users', uid, 'coachMessages'),
@@ -618,8 +731,19 @@ export async function addCoachMessage(
   text: string
 ): Promise<CoachMessageRecord> {
   const path = `users/${uid}/coachMessages`;
+  const trimmed = text.trim().slice(0, 6000);
+  if (isGuestSessionUid(uid)) {
+    const saved: CoachMessageRecord = {
+      id: `cm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      ownerId: uid,
+      role,
+      text: trimmed,
+    };
+    const prev = readOfflineJson<CoachMessageRecord[]>(`${COACH_CACHE_KEY}_${uid}`) ?? [];
+    writeOfflineJson(`${COACH_CACHE_KEY}_${uid}`, [...prev, saved].slice(-60));
+    return saved;
+  }
   try {
-    const trimmed = text.trim().slice(0, 6000);
     const docRef = await addDoc(collection(db, 'users', uid, 'coachMessages'), {
       ownerId: uid,
       role,
@@ -638,6 +762,10 @@ export async function addCoachMessage(
 }
 
 export async function clearCoachHistory(uid: string): Promise<void> {
+  if (isGuestSessionUid(uid)) {
+    writeOfflineJson(`${COACH_CACHE_KEY}_${uid}`, []);
+    return;
+  }
   const path = `users/${uid}/coachMessages`;
   try {
     const q = query(
@@ -659,6 +787,9 @@ export async function getRecentActivityDays(
 ): Promise<ActivityDayRecord[]> {
   const path = `users/${uid}/activity`;
   const cacheKey = `${ACTIVITY_CACHE_KEY}_${uid}`;
+  if (isGuestSessionUid(uid)) {
+    return (readOfflineJson<ActivityDayRecord[]>(cacheKey) ?? []).slice(-maxDays);
+  }
   try {
     const q = query(
       collection(db, 'users', uid, 'activity'),
@@ -711,6 +842,10 @@ export async function upsertActivityDay(
   ].sort((a, b) => a.date.localeCompare(b.date));
   writeOfflineJson(`${ACTIVITY_CACHE_KEY}_${uid}`, nextCached);
 
+  if (isGuestSessionUid(uid)) {
+    return cleanPayload;
+  }
+
   try {
     await setDoc(ref, {
       ...cleanPayload,
@@ -728,6 +863,9 @@ export async function upsertActivityDay(
 export async function getCustomWorkouts(uid: string): Promise<CustomWorkoutItem[]> {
   const path = `users/${uid}/customWorkouts`;
   const cacheKey = `${CUSTOM_WORKOUTS_CACHE_KEY}_${uid}`;
+  if (isGuestSessionUid(uid)) {
+    return readOfflineJson<CustomWorkoutItem[]>(cacheKey) ?? [];
+  }
   try {
     const q = query(
       collection(db, 'users', uid, 'customWorkouts'),
@@ -770,6 +908,18 @@ export async function saveCustomWorkoutItem(
     order: Math.min(500, Math.max(0, Math.round(item.order || 0))),
   };
 
+  if (isGuestSessionUid(uid)) {
+    const saved = { ...safeBase, id };
+    const cached = readOfflineJson<CustomWorkoutItem[]>(`${CUSTOM_WORKOUTS_CACHE_KEY}_${uid}`) ?? [];
+    const exists = cached.some((c) => c.id === id);
+    const next = exists ? cached.map((c) => (c.id === id ? saved : c)) : [...cached, saved];
+    writeOfflineJson(
+      `${CUSTOM_WORKOUTS_CACHE_KEY}_${uid}`,
+      next.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    );
+    return saved;
+  }
+
   try {
     if (item.id) {
       await updateDoc(ref, {
@@ -790,14 +940,15 @@ export async function saveCustomWorkoutItem(
 }
 
 export async function deleteCustomWorkoutItem(uid: string, workoutId: string): Promise<void> {
+  const cached = readOfflineJson<CustomWorkoutItem[]>(`${CUSTOM_WORKOUTS_CACHE_KEY}_${uid}`) ?? [];
+  writeOfflineJson(
+    `${CUSTOM_WORKOUTS_CACHE_KEY}_${uid}`,
+    cached.filter((c) => c.id !== workoutId)
+  );
+  if (isGuestSessionUid(uid)) return;
   const path = `users/${uid}/customWorkouts/${workoutId}`;
   try {
     await deleteDoc(doc(db, 'users', uid, 'customWorkouts', workoutId));
-    const cached = readOfflineJson<CustomWorkoutItem[]>(`${CUSTOM_WORKOUTS_CACHE_KEY}_${uid}`) ?? [];
-    writeOfflineJson(
-      `${CUSTOM_WORKOUTS_CACHE_KEY}_${uid}`,
-      cached.filter((c) => c.id !== workoutId)
-    );
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -807,6 +958,15 @@ export async function submitBetaFeedback(
   record: Omit<BetaFeedbackRecord, 'id' | 'timestamp'>
 ): Promise<string> {
   const id = `fb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  if (isGuestSessionUid(record.userId)) {
+    // Store feedback locally if beta guest has no verified Google session
+    writeOfflineJson(`apexfit_guest_feedback_${id}`, {
+      ...record,
+      id,
+      timestamp: new Date().toISOString(),
+    });
+    return id;
+  }
   const path = `beta_feedback/${id}`;
   const payload: Record<string, unknown> = {
     userId: record.userId,
@@ -834,8 +994,15 @@ export async function updateDay7CheckInStatus(
   uid: string,
   status: 'completed' | 'dismissed'
 ): Promise<void> {
-  const path = `users/${uid}`;
   const nowIso = new Date().toISOString();
+  updateStoredUserDoc(
+    uid,
+    status === 'completed'
+      ? { day7CheckInCompletedAt: nowIso }
+      : { day7CheckInDismissedAt: nowIso }
+  );
+  if (isGuestSessionUid(uid)) return;
+  const path = `users/${uid}`;
   try {
     await updateDoc(doc(db, 'users', uid), {
       ...(status === 'completed'
@@ -849,29 +1016,36 @@ export async function updateDay7CheckInStatus(
   }
 }
 
-export async function deleteAllUserDataAndAccount(user: User): Promise<void> {
-  const uid = user.uid;
-  const subcollections = [
-    'plans',
-    'dailyLogs',
-    'activity',
-    'customWorkouts',
-    'workoutSessions',
-    'customFoods',
-    'coachMessages',
-  ];
+export async function deleteAllUserDataAndAccount(
+  user: User | null,
+  uidOverride?: string
+): Promise<void> {
+  const uid = user?.uid || uidOverride || LOCAL_GUEST_UID;
+  const isGuest = !user || isGuestSessionUid(uid);
 
-  for (const sub of subcollections) {
-    try {
-      const q = query(collection(db, 'users', uid, sub), limit(150));
-      const snap = await getDocs(q);
-      await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, 'users', uid, sub, d.id))));
-    } catch {
-      // Continue wiping remaining data even if one subcollection is empty
+  if (!isGuest && user) {
+    const subcollections = [
+      'plans',
+      'dailyLogs',
+      'activity',
+      'customWorkouts',
+      'workoutSessions',
+      'customFoods',
+      'coachMessages',
+    ];
+
+    for (const sub of subcollections) {
+      try {
+        const q = query(collection(db, 'users', uid, sub), limit(150));
+        const snap = await getDocs(q);
+        await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, 'users', uid, sub, d.id))));
+      } catch {
+        // Continue wiping remaining data even if one subcollection is empty
+      }
     }
-  }
 
-  await deleteDoc(doc(db, 'users', uid));
+    await deleteDoc(doc(db, 'users', uid));
+  }
 
   // Clear local caches for this user
   try {
@@ -898,5 +1072,17 @@ export async function deleteAllUserDataAndAccount(user: User): Promise<void> {
     // Ignore localStorage cleanup errors
   }
 
-  await deleteUser(user);
+  clearLocalBetaGuest();
+
+  if (user) {
+    try {
+      await deleteUser(user);
+    } catch (err) {
+      if (user.isAnonymous) {
+        await signOut(auth);
+      } else {
+        throw err;
+      }
+    }
+  }
 }

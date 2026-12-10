@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   Bell,
   Dumbbell,
@@ -9,10 +9,22 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { auth, googleProvider } from './firebase';
+import { auth } from './firebase';
 import { cacheFoodDatabaseOffline } from './data/foods';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
+import {
+  AppSessionUser,
+  AuthUiError,
+  buildAppSessionUser,
+  formatAuthError,
+  isRedirectPending,
+  resolvePendingGoogleRedirect,
+  signInAsGuestOrBeta,
+  signInWithGoogleSmart,
+  signOutSession,
+} from './services/authService';
+import { buildLocalBetaPlan } from './services/localPlanBuilder';
 import {
   addCoachMessage,
   addWorkoutSession,
@@ -94,8 +106,9 @@ import { HelpScreen } from './components/HelpScreen';
 function MainApp() {
   const [splashDone, setSplashDone] = useState(false);
   const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [resolvingRedirect, setResolvingRedirect] = useState(() => isRedirectPending());
+  const [user, setUser] = useState<AppSessionUser | null>(null);
+  const [authError, setAuthError] = useState<AuthUiError | null>(null);
 
   const [userDoc, setUserDoc] = useState<UserDocument | null>(null);
   const [loadingUserDoc, setLoadingUserDoc] = useState(false);
@@ -155,11 +168,29 @@ function MainApp() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
-      setUser(firebaseUser);
+      if (!active) return;
+      setUser(buildAppSessionUser(firebaseUser));
       setAuthReady(true);
     });
-    return unsub;
+
+    resolvePendingGoogleRedirect().then(({ user: redirectUser, error }) => {
+      if (!active) return;
+      if (redirectUser) {
+        setUser(buildAppSessionUser(redirectUser));
+        setAuthError(null);
+      } else if (error) {
+        setAuthError(error);
+      }
+      setResolvingRedirect(false);
+    });
+
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   const syncWatchActivityForUser = useCallback(
@@ -289,7 +320,7 @@ function MainApp() {
           await syncWatchActivityForUser(uid, docData, actDays, dayLog);
         }
       } catch (err) {
-        setAuthError(err instanceof Error ? err.message : 'Could not load your profile.');
+        setAuthError(formatAuthError(err));
       } finally {
         setLoadingUserDoc(false);
         setPlanLoading(false);
@@ -351,13 +382,20 @@ function MainApp() {
     };
   }, [userDoc, user, activityDays, todayLog, syncWatchActivityForUser]);
 
-  const handleGoogleLogin = async () => {
+  const handleGoogleLogin = async (options?: { forceRedirect?: boolean }) => {
     setAuthError(null);
-    await signInWithPopup(auth, googleProvider);
+    await signInWithGoogleSmart(options);
+  };
+
+  const handleGuestLogin = async () => {
+    setAuthError(null);
+    const guestSession = await signInAsGuestOrBeta();
+    setUser(guestSession);
   };
 
   const handleLogout = async () => {
-    await signOut(auth);
+    await signOutSession();
+    setUser(null);
     setUserDoc(null);
     setPlan(null);
     setHomeOverlay('none');
@@ -367,7 +405,8 @@ function MainApp() {
 
   const handleDeleteAccount = async () => {
     if (!user) return;
-    await deleteAllUserDataAndAccount(user);
+    await deleteAllUserDataAndAccount(user.firebaseUser, user.uid);
+    setUser(null);
     setUserDoc(null);
     setPlan(null);
     setActivityDays([]);
@@ -397,7 +436,20 @@ function MainApp() {
     setPlanLoading(true);
     setPlanError(null);
     try {
-      const generated = await generatePlanFromServer(answers, targets);
+      let generated: Omit<FitnessPlan, 'ownerId' | 'generatedAt' | 'updatedAt'>;
+      if (user.firebaseUser) {
+        try {
+          generated = await generatePlanFromServer(answers, targets);
+        } catch (aiErr) {
+          if (user.isLocalBeta) {
+            generated = buildLocalBetaPlan(answers, targets);
+          } else {
+            throw aiErr;
+          }
+        }
+      } else {
+        generated = buildLocalBetaPlan(answers, targets);
+      }
       const savedPlan = await saveCurrentPlan(user.uid, generated);
       setPlan(savedPlan);
     } catch (err) {
@@ -420,7 +472,20 @@ function MainApp() {
     setPlanError(null);
     try {
       const targets = calculateTargets(userDoc.profile);
-      const generated = await generatePlanFromServer(userDoc.profile, targets);
+      let generated: Omit<FitnessPlan, 'ownerId' | 'generatedAt' | 'updatedAt'>;
+      if (user.firebaseUser) {
+        try {
+          generated = await generatePlanFromServer(userDoc.profile, targets);
+        } catch (aiErr) {
+          if (user.isLocalBeta) {
+            generated = buildLocalBetaPlan(userDoc.profile, targets);
+          } else {
+            throw aiErr;
+          }
+        }
+      } else {
+        generated = buildLocalBetaPlan(userDoc.profile, targets);
+      }
       const savedPlan = await saveCurrentPlan(user.uid, generated);
       setPlan(savedPlan);
     } catch (err) {
@@ -629,7 +694,14 @@ function MainApp() {
   }
 
   if (!user) {
-    return <LoginScreen onGoogleLogin={handleGoogleLogin} externalError={authError} />;
+    return (
+      <LoginScreen
+        onGoogleLogin={handleGoogleLogin}
+        onGuestLogin={handleGuestLogin}
+        externalError={authError}
+        resolvingRedirect={resolvingRedirect}
+      />
+    );
   }
 
   if (!userDoc || !userDoc.onboardingCompleted || editingAnswers) {
