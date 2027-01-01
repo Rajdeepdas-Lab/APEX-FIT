@@ -38,7 +38,7 @@ import {
   getExerciseGuide,
   getExerciseMet,
 } from '../data/exerciseGuide';
-import ExerciseFigure, { Exercise, EXERCISES } from './ExerciseFigure';
+import { Exercise, EXERCISES } from './ExerciseFigure';
 import { ExerciseGif } from './ExerciseGif';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { PlanView } from './PlanView';

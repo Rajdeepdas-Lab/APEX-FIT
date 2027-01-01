@@ -161,7 +161,7 @@ export const DiscoverWorkoutModal: React.FC<DiscoverWorkoutModalProps> = ({
         </div>
 
         {/* Sticky Bottom CTA */}
-        <div className="shrink-0 border-t border-white/10 bg-[#0F1114] px-5 pt-3 pb-5">
+        <div className="shrink-0 border-t border-white/10 bg-[#0F1114] px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
             onClick={() => {

@@ -3,7 +3,7 @@ import {
   getExerciseVideoUrl,
 } from '../data/exerciseVideos';
 
-const VIDEO_CACHE_NAME = 'apex-fit-videos-v2';
+const VIDEO_CACHE_NAME = 'apex-fit-videos-v3';
 const VIDEO_CACHE_PREFIX = 'apex-fit-videos-';
 const BATCH_SIZE = 4;
 
@@ -149,7 +149,7 @@ export async function preloadExerciseVideos(priorityIds: string[] = []): Promise
     pushUrl(getExerciseVideoUrl(id));
   }
 
-  // Remaining hosted MP4 videos across all 38 exercises (with ?v=2 cache-busting)
+  // Remaining hosted MP4 videos across all 38 exercises (with ?v=3 cache-busting)
   EXERCISE_VIDEO_IDS.forEach((id) => {
     pushUrl(getExerciseVideoUrl(id));
   });

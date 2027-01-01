@@ -101,15 +101,15 @@ export const ExerciseGif: React.FC<ExerciseGifProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`relative w-full h-full overflow-hidden bg-[#121417] p-0 ${className || ''}`}
+      className={`relative w-full h-full overflow-hidden bg-[#22222A] p-0 ${className || ''}`}
       data-exercise-id={clean}
       data-video-src={videoUrl || undefined}
     >
-      {/* Clean dark pulse skeleton while buffering */}
+      {/* Clean pulse skeleton matching the 720x720 video background while buffering */}
       {!videoReady && !videoFailed && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[#121417] animate-pulse"
+          className="absolute inset-0 bg-[#22222A] animate-pulse"
         />
       )}
 
@@ -136,7 +136,7 @@ export const ExerciseGif: React.FC<ExerciseGifProps> = ({
             setVideoFailed(true);
             setVideoReady(false);
           }}
-          className={`w-full h-full object-cover object-center scale-100 transition-opacity duration-200 ${
+          className={`w-full h-full object-contain object-center transition-opacity duration-200 ${
             videoReady ? 'opacity-100' : 'opacity-0'
           }`}
         />
@@ -144,7 +144,7 @@ export const ExerciseGif: React.FC<ExerciseGifProps> = ({
 
       {/* Minimal error card with Retry button */}
       {videoFailed && (
-        <div className="absolute inset-0 bg-[#121417] flex flex-col items-center justify-center p-2 text-center">
+        <div className="absolute inset-0 bg-[#22222A] flex flex-col items-center justify-center p-2 text-center">
           <button
             type="button"
             onClick={handleRetry}

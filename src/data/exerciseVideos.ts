@@ -40,6 +40,21 @@ export const EXERCISE_VIDEO_ID_ALIASES: Record<string, string> = {
   // Closest hosted MP4 fallbacks for non-listed warm-up/cardio IDs
   'standing-knee-raise': 'high-knees',
   'run-in-place': 'high-knees',
+  // Closest hosted MP4 aliases for remaining catalog exercise IDs
+  'dumbbell-deadlift': 'sumo-squat',
+  'dumbbell-front-raise': 'arm-circles',
+  'dumbbell-curl': 'arm-circles',
+  'shoulder-press': 'pike-push-up',
+  'pull-up': 'superman',
+  crunch: 'bicycle-crunches',
+  'bent-over-row': 'superman',
+  'triceps-extension': 'bench-dips',
+  'goblet-squat': 'squat',
+  'jump-squat': 'squat',
+  'sit-up': 'reverse-crunch',
+  'bird-dog': 'cat-cow',
+  'dead-bug': 'flutter-kicks',
+  'v-up': 'leg-raises',
 };
 
 export function normalizeExerciseVideoId(id?: string | null): string | null {
@@ -50,7 +65,7 @@ export function normalizeExerciseVideoId(id?: string | null): string | null {
   return EXERCISE_VIDEO_ID_ALIASES[clean] ?? null;
 }
 
-export const EXERCISE_VIDEO_VERSION = '2';
+export const EXERCISE_VIDEO_VERSION = '3';
 
 export function getExerciseVideoUrl(id?: string | null): string | null {
   const canonical = normalizeExerciseVideoId(id);

@@ -13,7 +13,6 @@ import { getFullExerciseGuide } from '../data/exerciseGuides';
 import {
   getYouTubeEmbedUrl,
   getYouTubeId,
-  getYouTubeWatchUrl,
 } from '../data/exerciseYoutube';
 import {
   GUIDE_MUSCLE_LABELS,
@@ -172,11 +171,8 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
     [videoId, animationId, catalogId, title]
   );
   const ytWatchUrl = useMemo(
-    () =>
-      videoId
-        ? `https://www.youtube.com/watch?v=${videoId}`
-        : getYouTubeWatchUrl(catalogId, title),
-    [videoId, catalogId, title]
+    () => (videoId ? `https://www.youtube.com/watch?v=${videoId}` : null),
+    [videoId]
   );
 
   const showNav =
@@ -270,12 +266,12 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
           {/* 2. Media Card + Centered 3-Tab Pill Switcher */}
           <div className="space-y-3">
             <div
-              className={`relative w-full overflow-hidden rounded-2xl bg-[#121417] border border-white/10 ${
+              className={`relative w-full overflow-hidden rounded-2xl border border-white/10 ${
                 activeTab === 'video'
-                  ? 'aspect-square max-h-[340px] mx-auto p-0'
+                  ? 'aspect-square max-h-[340px] mx-auto p-0 bg-[#22222A]'
                   : activeTab === 'howto'
-                    ? 'aspect-video p-0'
-                    : 'p-4'
+                    ? 'aspect-video p-0 bg-[#121417]'
+                    : 'p-4 bg-[#121417]'
               }`}
             >
               {activeTab === 'video' && (
@@ -341,21 +337,23 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
                         Watch a step-by-step proper form tutorial on YouTube.
                       </p>
                     </div>
-                    <a
-                      href={ytWatchUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-full bg-[#22C55E] text-black text-xs font-extrabold tracking-wide active:scale-95 transition-transform"
-                    >
-                      <span>Watch Tutorial on YouTube</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    {ytWatchUrl ? (
+                      <a
+                        href={ytWatchUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-full bg-[#22C55E] text-black text-xs font-extrabold tracking-wide active:scale-95 transition-transform"
+                      >
+                        <span>Watch Tutorial on YouTube</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : null}
                   </div>
                 )
               )}
             </div>
 
-            {activeTab === 'howto' && videoId && (
+            {activeTab === 'howto' && videoId && ytWatchUrl && (
               <div className="px-1 flex justify-end">
                 <a
                   href={ytWatchUrl}
@@ -545,7 +543,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
         </div>
 
         {/* 5. Sticky Bottom Bar: |<  X / Y  >|   CLOSE */}
-        <div className="shrink-0 border-t border-white/10 bg-[#0F1114] px-5 pt-3 pb-5">
+        <div className="shrink-0 border-t border-white/10 bg-[#0F1114] px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <div className="flex items-center gap-2.5">
             {showNav && (
               <div className="flex items-center gap-1.5 shrink-0">
