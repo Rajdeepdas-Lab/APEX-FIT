@@ -419,3 +419,99 @@ export function resolveClosestExercise(
 
   return best;
 }
+
+/**
+ * Matches free-text exercise names (including warm-up/cool-down descriptions) to
+ * exact animation IDs — supporting dedicated animation poses that don't alter the
+ * 31-item Firestore/catalog schema (VALID_EXERCISE_IDS).
+ */
+export function matchWarmupCooldownAnimationId(text: string): string | null {
+  const lower = (text || '').toLowerCase();
+  if (!lower.trim()) return null;
+
+  // Dedicated high-clarity stretch / cool-down animations first
+  if (/(doorway|chest\s*stretch|pec\s*stretch|open\s*chest)/.test(lower)) return 'chest-doorway-stretch';
+  if (/(child'?s?\s*pose|child\s*pose|resting\s*pose)/.test(lower)) return 'childs-pose';
+  if (/(overhead\s*tricep|triceps?\s*stretch)/.test(lower)) return 'overhead-tricep-stretch';
+  if (/(cobra|seal\s*stretch|upward\s*dog|abdominal\s*stretch|ab\s*stretch)/.test(lower)) return 'cobra-stretch';
+  if (/(hamstring|toe\s*touch|forward\s*fold|pike\s*stretch|sit\s*and\s*reach|seated\s*fold|calf\s*stretch)/.test(lower)) return 'hamstring-stretch';
+  if (/(quad.*stretch|standing\s*quad|thigh\s*stretch)/.test(lower)) return 'quad-stretch';
+  if (/(shoulder\s*stretch|cross[\s-]*body|arm\s*across|deltoid\s*stretch|upper\s*back\s*stretch|neck\s*stretch)/.test(lower)) return 'shoulder-stretch';
+  if (/(cat[\s/-]*cow|spinal\s*twist|seated\s*(?:torso\s*)?twist|spine\s*twist)/.test(lower)) return 'cat-cow';
+  if (/(hip\s*flexor|lunge\s*stretch|kneeling\s*lunge|pigeon|butterfly|groin\s*stretch|adductor\s*stretch|world'?s\s*greatest)/.test(lower)) return 'hip-flexor-stretch';
+  if (/(breath|breathing|box\s*breath|nasal\s*breath|savasana|meditat|relax)/.test(lower)) return 'childs-pose';
+  if (/(slow\s*walk|walk\s*cool|easy\s*walk)/.test(lower)) return 'standing-knee-raise';
+
+  // Dedicated high-clarity training / warm-up poses
+  if (/(shoulder\s*tap|plank\s*tap)/.test(lower)) return 'plank-shoulder-taps';
+  if (/(pike\s*push|declined?\s*pike)/.test(lower)) return 'pike-push-up';
+  if (/(diamond\s*push|close[\s-]*grip\s*push)/.test(lower)) return 'diamond-push-up';
+  if (/(arm\s*circle|shoulder\s*circle|shoulder\s*roll|shoulder\s*shrug|arm\s*swing|arm\s*hug|windmill|wrist\s*circle|neck\s*roll)/.test(lower)) return 'arm-circles';
+  if (/(inch\s*worm|walk\s*out|walkout)/.test(lower)) return 'inchworm';
+
+  // Common free-text warm-up / conditioning / cool-down synonyms
+  if (/(jumping\s*jack|star\s*jump|seal\s*jack)/.test(lower)) return 'jumping-jack';
+  if (/(butt\s*kick)/.test(lower)) return 'butt-kicks';
+  if (/(skater)/.test(lower)) return 'skaters';
+  if (/(high\s*knee|march\s*in\s*place|marching|ankle\s*circle)/.test(lower)) return 'high-knees';
+  if (/(light\s*jog|jogging|run\s*in\s*place|running\s*in\s*place|fast\s*feet|skip\s*in\s*place|skipping)/.test(lower)) return 'run-in-place';
+  if (/(mountain\s*climber)/.test(lower)) return 'mountain-climber';
+  if (/(tricep\s*dip|triceps\s*dip|bench\s*dip|chair\s*dip|bed\s*dip)/.test(lower)) return 'bench-dips';
+  if (/(push[\s-]*up|pushup)/.test(lower)) return 'push-up';
+  if (/(wall\s*sit)/.test(lower)) return 'wall-sit';
+  if (/(sumo\s*squat)/.test(lower)) return 'sumo-squat';
+  if (/(jump\s*squat|squat\s*jump)/.test(lower)) return 'jump-squat';
+  if (/(goblet\s*squat)/.test(lower)) return 'goblet-squat';
+  if (/(squat)/.test(lower)) return 'bodyweight-squat';
+  if (/(lateral\s*lunge|side\s*lunge)/.test(lower)) return 'lateral-lunge';
+  if (/(lunge)/.test(lower)) return 'lunge';
+  if (/(calf\s*raise)/.test(lower)) return 'calf-raises';
+  if (/(step[\s-]*up)/.test(lower)) return 'step-up';
+  if (/(glute\s*bridge|hip\s*bridge|hip\s*thrust)/.test(lower)) return 'glute-bridge';
+  if (/(burpee)/.test(lower)) return 'burpee';
+  if (/(bicycle\s*crunch|air\s*bike)/.test(lower)) return 'bicycle-crunch';
+  if (/(reverse\s*crunch)/.test(lower)) return 'reverse-crunch';
+  if (/(russian\s*twist)/.test(lower)) return 'russian-twist';
+  if (/(crunch)/.test(lower)) return 'crunch';
+  if (/(sit[\s-]*up|situp)/.test(lower)) return 'sit-up';
+  if (/(v[\s-]*up|vup)/.test(lower)) return 'v-up';
+  if (/(leg\s*raise|leg\s*swing|dynamic\s*leg)/.test(lower)) return 'leg-raise';
+  if (/(flutter\s*kick|scissor\s*kick)/.test(lower)) return 'flutter-kicks';
+  if (/(dead\s*bug)/.test(lower)) return 'dead-bug';
+  if (/(bird\s*dog|quadruped)/.test(lower)) return 'bird-dog';
+  if (/(superman|back\s*extension)/.test(lower)) return 'superman';
+  if (/(side\s*plank)/.test(lower)) return 'side-plank';
+  if (/(plank)/.test(lower)) return 'plank';
+  if (/(knee\s*raise|torso\s*twist|side\s*bend|hip\s*circle|hip\s*opener)/.test(lower)) return 'standing-knee-raise';
+  if (/(pull[\s-]*up|chin[\s-]*up)/.test(lower)) return 'pull-up';
+  if (/(row)/.test(lower)) return 'bent-over-row';
+  if (/(bicep|curl)/.test(lower)) return 'dumbbell-curl';
+  if (/(shoulder\s*press|overhead\s*press)/.test(lower)) return 'shoulder-press';
+  if (/(front\s*raise|lateral\s*raise)/.test(lower)) return 'dumbbell-front-raise';
+  if (/(tricep.*ext|overhead\s*ext)/.test(lower)) return 'triceps-extension';
+  if (/(deadlift|rdl|hinge|good\s*morning)/.test(lower)) return 'dumbbell-deadlift';
+
+  // Exact catalog name / slug match fallback
+  for (const item of EXERCISE_CATALOG) {
+    if (lower.includes(item.name.toLowerCase())) return item.id;
+    if (lower.includes(item.id.replace(/-/g, ' '))) return item.id;
+  }
+
+  return null;
+}
+
+/**
+ * Resolve the most accurate animation ID for any exercise (supports the 31 base
+ * catalog IDs plus dedicated motion-matched variants).
+ */
+export function resolveExerciseAnimationId(
+  candidateId?: string,
+  candidateName?: string,
+  candidateCategory?: string
+): string {
+  const combined = `${candidateId || ''} ${candidateName || ''}`.trim();
+  const specific = matchWarmupCooldownAnimationId(combined);
+  if (specific) return specific;
+  return resolveClosestExercise(candidateId, candidateName, candidateCategory).id;
+}
+

@@ -42,7 +42,7 @@ export function matchesFoodChip(food: FoodItem, chip: FoodFilterChip): boolean {
   }
 }
 
-const FOOD_CACHE_KEY = 'apexfit_wb_foods_v2';
+const FOOD_CACHE_KEY = 'apexfit_wb_foods_v3';
 
 export function cacheFoodDatabaseOffline(): void {
   try {
@@ -70,23 +70,12 @@ export function getOfflineCachedFoods(): FoodItem[] {
 }
 
 export function getFoodDisplayLines(
-  bengaliName: string | undefined,
+  _bengaliName: string | undefined,
   englishName: string,
-  mode: FoodNameDisplayMode = 'both'
+  _mode: FoodNameDisplayMode = 'en'
 ): { primary: string; secondary: string | null } {
-  const bn = (bengaliName || '').trim();
   const en = (englishName || '').trim();
-  if (mode === 'bn') {
-    return { primary: bn || en, secondary: null };
-  }
-  if (mode === 'en') {
-    return { primary: en || bn, secondary: null };
-  }
-  // 'both' (default): Bengali on line 1, English below
-  if (bn && en && bn !== en) {
-    return { primary: bn, secondary: en };
-  }
-  return { primary: bn || en, secondary: null };
+  return { primary: en, secondary: null };
 }
 
 function normalizeText(value: string): string {

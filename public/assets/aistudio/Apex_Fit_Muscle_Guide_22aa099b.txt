@@ -1,0 +1,661 @@
+# APEX FIT — Complete Interactive Muscle Map & Exercise Detail Guide
+
+INSTRUCTIONS FOR AI STUDIO:
+Read this single file and apply ALL sections below to APEX FIT while keeping our dark theme (#000000 background, #0F1114 sheet surface, #22C55E emerald accent) and preserving all existing workout timers, TTS voice coaching, and valid exercise IDs.
+
+=====================================================================
+1. EXERCISE DETAIL SHEET LAYOUT (PlanView.tsx / WorkoutTab.tsx)
+=====================================================================
+- Top Preview Area: Show ExerciseGif peeking cleanly at the top above a rounded sheet header (rounded-t-3xl bg-[#0F1114]).
+- Header Row: Bold uppercase exercise title on the left + compact "Replace" button with swap icon (⇄) on the top right wired to the existing swap handler.
+- INSTRUCTIONS: Uppercase #22C55E heading + 1–2 concise paragraphs explaining starting position and movement (from src/data/exerciseGuide.ts).
+- FOCUS AREA: Uppercase #22C55E heading + clickable rounded dark pill chips (#181C22) for each targeted muscle (solid #22C55E dot for primary, softer #4ADE80/60 dot for secondary). Tapping any pill selects that muscle on the map and opens the Muscle Info Card.
+- Interactive Front & Back MuscleMap (centered below the Focus Area pills, inline SVG using Section 4 geometry below).
+- COMMON MISTAKES: Uppercase #22C55E heading + numbered circular badges (1, 2, 3, 4...) in soft emerald tint (bg-[#22C55E]/15 text-[#4ADE80]) with bold mistake title and concise fix (from src/data/exerciseGuide.ts).
+- BREATHING TIPS: Uppercase #22C55E heading + 2 crisp bullet points (inhale/exhale rhythm + do not hold your breath). Add optional `breathingTips?: string[]` to src/data/exerciseGuide.ts with sensible defaults.
+- Sticky Bottom Navigation Bar: Previous button (|<), counter (X/N for the current day's workout), Next button (>|), and bold rounded #22C55E "CLOSE" pill button.
+
+=====================================================================
+2. CLICKABLE MUSCLE INFO CARD (inside MuscleMap.tsx or MuscleInfoSheet.tsx)
+=====================================================================
+When the user taps ANY muscle &lt;path data-muscle=&quot;...&quot;&gt; on the inline SVG (active or inactive) OR taps a Focus Area pill:
+- Highlight the tapped muscle with a crisp #4ADE80 glowing outline (strokeWidth=2.5).
+- Expand a sleek dark card (bg-[#14171B] border border-[#22C55E]/30 rounded-2xl p-4) right below the map showing:
+  * Muscle name + role badge ("Primary target", "Secondary target", or "Explore muscle") + close (×) button
+  * "What it does"
+  * "Everyday uses" (3 bullets)
+  * "Quick tip"
+  * "Exercises that hit this muscle" (2–4 tappable chips matching VALID_EXERCISE_IDS so users can jump straight to that exercise)
+- Tapping the same muscle again or switching exercises dismisses/resets the selection.
+
+=====================================================================
+3. FILE TO CREATE: src/data/muscleInfo.ts
+=====================================================================
+export interface MuscleInfo {
+  id: string;
+  name: string;
+  whatItDoes: string;
+  everydayUses: string[];
+  trainingTip: string;
+}
+
+export const MUSCLE_INFO: Record<string, MuscleInfo> = {
+  chest: {
+    id: 'chest',
+    name: 'Chest (Pectorals)',
+    whatItDoes: 'Pushes your arms forward, brings them together across your torso, and helps rotate your shoulders inward.',
+    everydayUses: [
+      'Pushing open heavy doors or shopping carts',
+      'Getting up off the floor from lying down',
+      'Carrying bulky boxes or hugging objects close',
+    ],
+    trainingTip: 'Keep your shoulder blades gently pulled back so your chest—not just your shoulders—does the pressing.',
+  },
+  shoulders: {
+    id: 'shoulders',
+    name: 'Shoulders (Deltoids)',
+    whatItDoes: 'Lifts your arms forward, out to the sides, and overhead while stabilizing the shoulder joint.',
+    everydayUses: [
+      'Reaching up to high shelves or overhead cabinets',
+      'Lifting luggage or water jugs onto a counter',
+      'Throwing, swimming, and keeping arms steady while typing',
+    ],
+    trainingTip: 'Keep shoulders down away from your ears and avoid shrugging or using jerky momentum.',
+  },
+  traps: {
+    id: 'traps',
+    name: 'Upper Traps (Trapezius)',
+    whatItDoes: 'Elevates, pulls back, and stabilizes your shoulder blades while supporting your neck posture.',
+    everydayUses: [
+      'Carrying grocery bags or a heavy backpack',
+      'Supporting your head during long desk or phone work',
+      'Helping lift overhead items with control',
+    ],
+    trainingTip: 'Relax your jaw and neck during warm-ups and let your shoulder blades glide smoothly.',
+  },
+  'upper-back': {
+    id: 'upper-back',
+    name: 'Upper & Mid Back (Rhomboids)',
+    whatItDoes: 'Pulls your shoulder blades together and keeps your chest open and upper spine upright.',
+    everydayUses: [
+      'Maintaining good posture when sitting or walking',
+      'Pulling heavy doors, chairs, or suitcases toward you',
+      'Counterbalancing forward rounding from phone use',
+    ],
+    trainingTip: 'Imagine gently squeezing a pencil between your shoulder blades at the top of each pull.',
+  },
+  lats: {
+    id: 'lats',
+    name: 'Lats (Latissimus Dorsi)',
+    whatItDoes: 'Pulls your arms down toward your sides and back, giving your torso power during pulling and stabilization.',
+    everydayUses: [
+      'Pulling yourself up or opening stuck doors',
+      'Carrying heavy bags firmly against your sides',
+      'Protecting your spine during planks and reaches',
+    ],
+    trainingTip: 'Think about driving your elbows down toward your back pockets rather than just pulling with your hands.',
+  },
+  'lower-back': {
+    id: 'lower-back',
+    name: 'Lower Back (Erector Spinae)',
+    whatItDoes: 'Extends and stabilizes your lower spine so your torso stays strong and upright.',
+    everydayUses: [
+      'Standing tall and sitting without slouching',
+      'Picking up groceries or laundry baskets safely',
+      'Bending forward and straightening back up cleanly',
+    ],
+    trainingTip: 'Move smoothly with your core braced—never snap or over-arch your lower spine.',
+  },
+  biceps: {
+    id: 'biceps',
+    name: 'Biceps',
+    whatItDoes: 'Bends your elbows and rotates your forearms upward (palms up), while assisting shoulder stability.',
+    everydayUses: [
+      'Lifting and carrying shopping bags or baskets',
+      'Opening jars or turning heavy handles',
+      'Pulling everyday objects close to your body',
+    ],
+    trainingTip: 'Keep your upper arms steady and control the lowering phase slowly for better engagement.',
+  },
+  triceps: {
+    id: 'triceps',
+    name: 'Triceps',
+    whatItDoes: 'Straightens your elbows and powers pressing movements away from your body.',
+    everydayUses: [
+      'Pushing yourself up out of a chair or bed',
+      'Straightening your arms during push-ups or dips',
+      'Reaching and pressing items onto overhead shelves',
+    ],
+    trainingTip: 'Keep your elbows tucked comfortably close to your ribs on dips and close-grip presses.',
+  },
+  forearms: {
+    id: 'forearms',
+    name: 'Forearms & Grip',
+    whatItDoes: 'Controls your wrists and powers grip strength for holding, twisting, and stabilizing objects.',
+    everydayUses: [
+      'Holding grocery bags, dumbbells, or bike handles',
+      'Opening tight jar lids and wringing clothes',
+      'Typing, writing, and supporting bodyweight on your hands',
+    ],
+    trainingTip: 'Spread your fingers wide during planks and push-ups to share load evenly across your palms.',
+  },
+  abs: {
+    id: 'abs',
+    name: 'Abs (Abdominals)',
+    whatItDoes: 'Flexes your torso forward and braces your midsection to transfer force between upper and lower body.',
+    everydayUses: [
+      'Getting out of bed or rising from the floor',
+      'Protecting your back while lifting or carrying',
+      'Keeping balance when walking, running, or twisting',
+    ],
+    trainingTip: 'Gently exhale and draw your ribs slightly toward your hips—avoid pulling on your neck.',
+  },
+  obliques: {
+    id: 'obliques',
+    name: 'Obliques (Side Core)',
+    whatItDoes: 'Twists your torso side to side, bends laterally, and prevents unwanted hip drop or wobble.',
+    everydayUses: [
+      'Reaching diagonally into the back seat or across a desk',
+      'Carrying a heavy bag on one side without leaning',
+      'Generating rotational power when throwing or turning',
+    ],
+    trainingTip: 'Focus on rotating your chest smoothly rather than just swinging your elbows.',
+  },
+  glutes: {
+    id: 'glutes',
+    name: 'Glutes',
+    whatItDoes: 'Extends your hips backward, powers jumping and standing up, and keeps your knees and pelvis aligned.',
+    everydayUses: [
+      'Climbing stairs, hills, and standing up from chairs',
+      'Walking briskly, running, and jumping powerfully',
+      'Supporting your lower back during long standing periods',
+    ],
+    trainingTip: 'Press firmly through your heels and squeeze your glutes gently at the top without arching your back.',
+  },
+  quads: {
+    id: 'quads',
+    name: 'Quads (Quadriceps)',
+    whatItDoes: 'Straightens your knees and absorbs landing impact during walking, squats, lunges, and running.',
+    everydayUses: [
+      'Standing up from low chairs or squatting down',
+      'Walking downstairs smoothly with knee control',
+      'Running, cycling, kicking, and jumping',
+    ],
+    trainingTip: 'Track your knees in the same direction as your toes and distribute weight evenly across your feet.',
+  },
+  hamstrings: {
+    id: 'hamstrings',
+    name: 'Hamstrings',
+    whatItDoes: 'Bends your knees and assists your glutes in extending your hips during hinges and sprints.',
+    everydayUses: [
+      'Bending forward to pick things up off the floor',
+      'Propelling your body forward when running or walking fast',
+      'Stabilizing your knee joints on uneven ground',
+    ],
+    trainingTip: 'Keep a slight soft bend in your knees during stretches and hinges to feel clean tension behind the thighs.',
+  },
+  calves: {
+    id: 'calves',
+    name: 'Calves',
+    whatItDoes: 'Points your feet downward and lifts your heels, acting like springs for every step and jump.',
+    everydayUses: [
+      'Walking, running, skipping, and jumping cleanly',
+      'Standing on tiptoes to reach high objects',
+      'Supporting ankle balance and lower-leg blood flow',
+    ],
+    trainingTip: 'Pause briefly at the top of each raise and lower slowly instead of bouncing through reps.',
+  },
+};
+
+
+=====================================================================
+4. SMOOTH CURVED ANATOMICAL SVG TEMPLATE (INLINE IN MuscleMap.tsx)
+=====================================================================
+Use these exact smooth cubic-Bezier &lt;path&gt; shapes (NO blocky polygons, NO plain &lt;img&gt; tags so every muscle stays clickable). Dynamically bind each path's `fill` based on whether its `data-muscle` key is in the exercise's primary list (`url(#primaryGrad)`), secondary list (`url(#secondaryGrad)`), inactive (`url(#inactiveGrad)`), or `_base` (`#3B4250`), and attach `onClick={() => onSelectMuscle(muscle)}` to every non-`_base` path.
+
+&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 600 440&quot; width=&quot;600&quot; height=&quot;440&quot;&gt;
+  &lt;defs&gt;
+    &lt;linearGradient id=&quot;primaryGrad&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;
+      &lt;stop offset=&quot;0%&quot; stop-color=&quot;#4ADE80&quot;/&gt;
+      &lt;stop offset=&quot;100%&quot; stop-color=&quot;#16A34A&quot;/&gt;
+    &lt;/linearGradient&gt;
+    &lt;linearGradient id=&quot;secondaryGrad&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;
+      &lt;stop offset=&quot;0%&quot; stop-color=&quot;#22C55E&quot; stop-opacity=&quot;0.58&quot;/&gt;
+      &lt;stop offset=&quot;100%&quot; stop-color=&quot;#15803D&quot; stop-opacity=&quot;0.45&quot;/&gt;
+    &lt;/linearGradient&gt;
+    &lt;linearGradient id=&quot;inactiveGrad&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;&gt;
+      &lt;stop offset=&quot;0%&quot; stop-color=&quot;#363E4D&quot;/&gt;
+      &lt;stop offset=&quot;100%&quot; stop-color=&quot;#232832&quot;/&gt;
+    &lt;/linearGradient&gt;
+  &lt;/defs&gt;
+  &lt;g stroke=&quot;#0F1114&quot; stroke-width=&quot;2&quot; stroke-linejoin=&quot;round&quot; stroke-linecap=&quot;round&quot;&gt;
+    &lt;path d=&quot;M 155.0 21.0 C 159.3 21.0, 164.8 22.0, 168.0 25.0 C 171.2 28.0, 173.5 33.8, 174.0 39.0 C 174.5 44.2, 172.8 51.2, 171.0 56.0 C 169.2 60.8, 165.7 65.3, 163.0 68.0 C 160.3 70.7, 157.7 72.0, 155.0 72.0 C 152.3 72.0, 149.7 70.7, 147.0 68.0 C 144.3 65.3, 140.8 60.8, 139.0 56.0 C 137.2 51.2, 135.5 44.2, 136.0 39.0 C 136.5 33.8, 138.8 28.0, 142.0 25.0 C 145.2 22.0, 150.7 21.0, 155.0 21.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 146.0 68.0 C 149.5 65.0, 160.5 65.0, 164.0 68.0 C 167.5 71.0, 170.5 83.0, 167.0 86.0 C 163.5 89.0, 146.5 89.0, 143.0 86.0 C 139.5 83.0, 142.5 71.0, 146.0 68.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 144.0 79.0 C 142.0 78.5, 138.0 83.7, 134.0 86.0 C 130.0 88.3, 120.3 91.2, 120.0 93.0 C 119.7 94.8, 127.7 97.7, 132.0 97.0 C 136.3 96.3, 144.0 92.0, 146.0 89.0 C 148.0 86.0, 146.0 79.5, 144.0 79.0 Z&quot; fill=&quot;url(#secondaryGrad)&quot; data-muscle=&quot;traps&quot; /&gt;
+    &lt;path d=&quot;M 166.0 79.0 C 168.0 78.5, 172.0 83.7, 176.0 86.0 C 180.0 88.3, 189.7 91.2, 190.0 93.0 C 190.3 94.8, 182.3 97.7, 178.0 97.0 C 173.7 96.3, 166.0 92.0, 164.0 89.0 C 162.0 86.0, 164.0 79.5, 166.0 79.0 Z&quot; fill=&quot;url(#secondaryGrad)&quot; data-muscle=&quot;traps&quot; /&gt;
+    &lt;path d=&quot;M 120.0 94.0 C 117.7 92.5, 111.7 96.2, 108.0 99.0 C 104.3 101.8, 100.2 106.7, 98.0 111.0 C 95.8 115.3, 94.0 121.5, 95.0 125.0 C 96.0 128.5, 100.8 132.2, 104.0 132.0 C 107.2 131.8, 111.0 128.0, 114.0 124.0 C 117.0 120.0, 121.0 113.0, 122.0 108.0 C 123.0 103.0, 122.3 95.5, 120.0 94.0 Z&quot; fill=&quot;url(#primaryGrad)&quot; data-muscle=&quot;shoulders&quot; /&gt;
+    &lt;path d=&quot;M 190.0 94.0 C 192.3 92.5, 198.3 96.2, 202.0 99.0 C 205.7 101.8, 209.8 106.7, 212.0 111.0 C 214.2 115.3, 216.0 121.5, 215.0 125.0 C 214.0 128.5, 209.2 132.2, 206.0 132.0 C 202.8 131.8, 199.0 128.0, 196.0 124.0 C 193.0 120.0, 189.0 113.0, 188.0 108.0 C 187.0 103.0, 187.7 95.5, 190.0 94.0 Z&quot; fill=&quot;url(#primaryGrad)&quot; data-muscle=&quot;shoulders&quot; /&gt;
+    &lt;path d=&quot;M 124.0 98.0 C 127.7 94.2, 136.2 95.7, 141.0 96.0 C 145.8 96.3, 151.0 95.0, 153.0 100.0 C 155.0 105.0, 154.8 120.3, 153.0 126.0 C 151.2 131.7, 146.7 133.2, 142.0 134.0 C 137.3 134.8, 128.8 133.5, 125.0 131.0 C 121.2 128.5, 119.2 124.5, 119.0 119.0 C 118.8 113.5, 120.3 101.8, 124.0 98.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;chest&quot; /&gt;
+    &lt;path d=&quot;M 186.0 98.0 C 182.3 94.2, 173.8 95.7, 169.0 96.0 C 164.2 96.3, 159.0 95.0, 157.0 100.0 C 155.0 105.0, 155.2 120.3, 157.0 126.0 C 158.8 131.7, 163.3 133.2, 168.0 134.0 C 172.7 134.8, 181.2 133.5, 185.0 131.0 C 188.8 128.5, 190.8 124.5, 191.0 119.0 C 191.2 113.5, 189.7 101.8, 186.0 98.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;chest&quot; /&gt;
+    &lt;path d=&quot;M 95.0 124.0 C 98.3 121.5, 104.3 126.7, 106.0 131.0 C 107.7 135.3, 106.3 143.8, 105.0 150.0 C 103.7 156.2, 100.8 165.7, 98.0 168.0 C 95.2 170.3, 90.0 167.7, 88.0 164.0 C 86.0 160.3, 84.8 152.7, 86.0 146.0 C 87.2 139.3, 91.7 126.5, 95.0 124.0 Z&quot; fill=&quot;url(#secondaryGrad)&quot; data-muscle=&quot;biceps&quot; /&gt;
+    &lt;path d=&quot;M 215.0 124.0 C 211.7 121.5, 205.7 126.7, 204.0 131.0 C 202.3 135.3, 203.7 143.8, 205.0 150.0 C 206.3 156.2, 209.2 165.7, 212.0 168.0 C 214.8 170.3, 220.0 167.7, 222.0 164.0 C 224.0 160.3, 225.2 152.7, 224.0 146.0 C 222.8 139.3, 218.3 126.5, 215.0 124.0 Z&quot; fill=&quot;url(#secondaryGrad)&quot; data-muscle=&quot;biceps&quot; /&gt;
+    &lt;path d=&quot;M 86.0 166.0 C 89.8 162.7, 96.2 166.7, 97.0 172.0 C 97.8 177.3, 93.8 189.7, 91.0 198.0 C 88.2 206.3, 83.5 218.7, 80.0 222.0 C 76.5 225.3, 71.0 223.0, 70.0 218.0 C 69.0 213.0, 71.3 200.7, 74.0 192.0 C 76.7 183.3, 82.2 169.3, 86.0 166.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;forearms&quot; /&gt;
+    &lt;path d=&quot;M 224.0 166.0 C 220.2 162.7, 213.8 166.7, 213.0 172.0 C 212.2 177.3, 216.2 189.7, 219.0 198.0 C 221.8 206.3, 226.5 218.7, 230.0 222.0 C 233.5 225.3, 239.0 223.0, 240.0 218.0 C 241.0 213.0, 238.7 200.7, 236.0 192.0 C 233.3 183.3, 227.8 169.3, 224.0 166.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;forearms&quot; /&gt;
+    &lt;path d=&quot;M 68.0 221.0 C 70.8 220.5, 76.8 221.3, 78.0 225.0 C 79.2 228.7, 77.2 239.0, 75.0 243.0 C 72.8 247.0, 67.8 249.5, 65.0 249.0 C 62.2 248.5, 58.7 243.5, 58.0 240.0 C 57.3 236.5, 59.3 231.2, 61.0 228.0 C 62.7 224.8, 65.2 221.5, 68.0 221.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 242.0 221.0 C 239.2 220.5, 233.2 221.3, 232.0 225.0 C 230.8 228.7, 232.8 239.0, 235.0 243.0 C 237.2 247.0, 242.2 249.5, 245.0 249.0 C 247.8 248.5, 251.3 243.5, 252.0 240.0 C 252.7 236.5, 250.7 231.2, 249.0 228.0 C 247.3 224.8, 244.8 221.5, 242.0 221.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 141.5 138.0 C 142.5 135.3, 146.4 136.2, 148.2 136.0 C 150.1 135.8, 151.8 134.2, 152.5 137.0 C 153.2 139.8, 153.1 150.2, 152.5 153.0 C 151.9 155.8, 150.4 154.2, 148.8 154.0 C 147.1 153.8, 143.7 154.7, 142.5 152.0 C 141.3 149.3, 140.5 140.7, 141.5 138.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;abs&quot; /&gt;
+    &lt;path d=&quot;M 168.5 138.0 C 167.5 135.3, 163.6 136.2, 161.8 136.0 C 159.9 135.8, 158.2 134.2, 157.5 137.0 C 156.8 139.8, 156.9 150.2, 157.5 153.0 C 158.1 155.8, 159.6 154.2, 161.2 154.0 C 162.9 153.8, 166.3 154.7, 167.5 152.0 C 168.7 149.3, 169.5 140.7, 168.5 138.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;abs&quot; /&gt;
+    &lt;path d=&quot;M 142.5 160.0 C 143.4 157.2, 147.1 158.2, 148.8 158.0 C 150.4 157.8, 151.9 156.0, 152.5 159.0 C 153.1 162.0, 153.0 173.0, 152.5 176.0 C 152.0 179.0, 150.8 177.2, 149.2 177.0 C 147.8 176.8, 144.6 177.8, 143.5 175.0 C 142.4 172.2, 141.6 162.8, 142.5 160.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;abs&quot; /&gt;
+    &lt;path d=&quot;M 167.5 160.0 C 166.6 157.2, 162.9 158.2, 161.2 158.0 C 159.6 157.8, 158.1 156.0, 157.5 159.0 C 156.9 162.0, 157.0 173.0, 157.5 176.0 C 158.0 179.0, 159.2 177.2, 160.8 177.0 C 162.2 176.8, 165.4 177.8, 166.5 175.0 C 167.6 172.2, 168.4 162.8, 167.5 160.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;abs&quot; /&gt;
+    &lt;path d=&quot;M 143.5 183.0 C 144.1 180.0, 147.8 181.2, 149.2 181.0 C 150.8 180.8, 152.0 178.8, 152.5 182.0 C 153.0 185.2, 152.9 196.8, 152.5 200.0 C 152.1 203.2, 151.4 201.2, 150.2 201.0 C 149.1 200.8, 146.6 202.0, 145.5 199.0 C 144.4 196.0, 142.9 186.0, 143.5 183.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;abs&quot; /&gt;
+    &lt;path d=&quot;M 166.5 183.0 C 165.9 180.0, 162.2 181.2, 160.8 181.0 C 159.2 180.8, 158.0 178.8, 157.5 182.0 C 157.0 185.2, 157.1 196.8, 157.5 200.0 C 157.9 203.2, 158.6 201.2, 159.8 201.0 C 160.9 200.8, 163.4 202.0, 164.5 199.0 C 165.6 196.0, 167.1 186.0, 166.5 183.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;abs&quot; /&gt;
+    &lt;path d=&quot;M 123.0 135.0 C 125.8 129.7, 135.3 132.5, 138.0 138.0 C 140.7 143.5, 138.7 158.0, 139.0 168.0 C 139.3 178.0, 141.8 193.2, 140.0 198.0 C 138.2 202.8, 131.2 201.7, 128.0 197.0 C 124.8 192.3, 121.8 180.3, 121.0 170.0 C 120.2 159.7, 120.2 140.3, 123.0 135.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;obliques&quot; /&gt;
+    &lt;path d=&quot;M 187.0 135.0 C 184.2 129.7, 174.7 132.5, 172.0 138.0 C 169.3 143.5, 171.3 158.0, 171.0 168.0 C 170.7 178.0, 168.2 193.2, 170.0 198.0 C 171.8 202.8, 178.8 201.7, 182.0 197.0 C 185.2 192.3, 188.2 180.3, 189.0 170.0 C 189.8 159.7, 189.8 140.3, 187.0 135.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;obliques&quot; /&gt;
+    &lt;path d=&quot;M 141.0 203.0 C 144.8 200.3, 165.2 200.3, 169.0 203.0 C 172.8 205.7, 166.3 215.2, 164.0 219.0 C 161.7 222.8, 158.0 226.0, 155.0 226.0 C 152.0 226.0, 148.3 222.8, 146.0 219.0 C 143.7 215.2, 137.2 205.7, 141.0 203.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 125.0 199.0 C 128.3 196.0, 136.5 195.8, 139.0 204.0 C 141.5 212.2, 140.2 233.0, 140.0 248.0 C 139.8 263.0, 140.0 286.5, 138.0 294.0 C 136.0 301.5, 131.3 299.7, 128.0 293.0 C 124.7 286.3, 119.5 265.8, 118.0 254.0 C 116.5 242.2, 117.8 231.2, 119.0 222.0 C 120.2 212.8, 121.7 202.0, 125.0 199.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;quads&quot; /&gt;
+    &lt;path d=&quot;M 185.0 199.0 C 181.7 196.0, 173.5 195.8, 171.0 204.0 C 168.5 212.2, 169.8 233.0, 170.0 248.0 C 170.2 263.0, 170.0 286.5, 172.0 294.0 C 174.0 301.5, 178.7 299.7, 182.0 293.0 C 185.3 286.3, 190.5 265.8, 192.0 254.0 C 193.5 242.2, 192.2 231.2, 191.0 222.0 C 189.8 212.8, 188.3 202.0, 185.0 199.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;quads&quot; /&gt;
+    &lt;path d=&quot;M 143.0 209.0 C 144.8 205.3, 149.7 216.5, 151.0 226.0 C 152.3 235.5, 151.7 254.8, 151.0 266.0 C 150.3 277.2, 148.8 288.3, 147.0 293.0 C 145.2 297.7, 141.2 301.5, 140.0 294.0 C 138.8 286.5, 139.5 262.2, 140.0 248.0 C 140.5 233.8, 141.2 212.7, 143.0 209.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;quads&quot; /&gt;
+    &lt;path d=&quot;M 167.0 209.0 C 165.2 205.3, 160.3 216.5, 159.0 226.0 C 157.7 235.5, 158.3 254.8, 159.0 266.0 C 159.7 277.2, 161.2 288.3, 163.0 293.0 C 164.8 297.7, 168.8 301.5, 170.0 294.0 C 171.2 286.5, 170.5 262.2, 170.0 248.0 C 169.5 233.8, 168.8 212.7, 167.0 209.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;quads&quot; /&gt;
+    &lt;path d=&quot;M 127.0 298.0 C 130.3 295.3, 143.7 295.3, 147.0 298.0 C 150.3 300.7, 150.3 311.3, 147.0 314.0 C 143.7 316.7, 130.3 316.7, 127.0 314.0 C 123.7 311.3, 123.7 300.7, 127.0 298.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 183.0 298.0 C 179.7 295.3, 166.3 295.3, 163.0 298.0 C 159.7 300.7, 159.7 311.3, 163.0 314.0 C 166.3 316.7, 179.7 316.7, 183.0 314.0 C 186.3 311.3, 186.3 300.7, 183.0 298.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 125.0 318.0 C 129.0 313.3, 143.0 313.7, 147.0 318.0 C 151.0 322.3, 149.7 334.3, 149.0 344.0 C 148.3 353.7, 145.8 370.7, 143.0 376.0 C 140.2 381.3, 135.3 381.0, 132.0 376.0 C 128.7 371.0, 124.2 355.7, 123.0 346.0 C 121.8 336.3, 121.0 322.7, 125.0 318.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;calves&quot; /&gt;
+    &lt;path d=&quot;M 185.0 318.0 C 181.0 313.3, 167.0 313.7, 163.0 318.0 C 159.0 322.3, 160.3 334.3, 161.0 344.0 C 161.7 353.7, 164.2 370.7, 167.0 376.0 C 169.8 381.3, 174.7 381.0, 178.0 376.0 C 181.3 371.0, 185.8 355.7, 187.0 346.0 C 188.2 336.3, 189.0 322.7, 185.0 318.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;calves&quot; /&gt;
+    &lt;path d=&quot;M 131.0 379.0 C 134.0 378.0, 140.5 376.8, 143.0 379.0 C 145.5 381.2, 147.5 388.8, 146.0 392.0 C 144.5 395.2, 137.8 397.7, 134.0 398.0 C 130.2 398.3, 124.5 396.2, 123.0 394.0 C 121.5 391.8, 123.7 387.5, 125.0 385.0 C 126.3 382.5, 128.0 380.0, 131.0 379.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 179.0 379.0 C 176.0 378.0, 169.5 376.8, 167.0 379.0 C 164.5 381.2, 162.5 388.8, 164.0 392.0 C 165.5 395.2, 172.2 397.7, 176.0 398.0 C 179.8 398.3, 185.5 396.2, 187.0 394.0 C 188.5 391.8, 186.3 387.5, 185.0 385.0 C 183.7 382.5, 182.0 380.0, 179.0 379.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 445.0 21.0 C 449.3 21.0, 454.8 22.0, 458.0 25.0 C 461.2 28.0, 463.5 33.8, 464.0 39.0 C 464.5 44.2, 462.8 51.2, 461.0 56.0 C 459.2 60.8, 455.7 65.3, 453.0 68.0 C 450.3 70.7, 447.7 72.0, 445.0 72.0 C 442.3 72.0, 439.7 70.7, 437.0 68.0 C 434.3 65.3, 430.8 60.8, 429.0 56.0 C 427.2 51.2, 425.5 44.2, 426.0 39.0 C 426.5 33.8, 428.8 28.0, 432.0 25.0 C 435.2 22.0, 440.7 21.0, 445.0 21.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 436.0 68.0 C 439.5 65.3, 450.5 65.3, 454.0 68.0 C 457.5 70.7, 460.5 81.3, 457.0 84.0 C 453.5 86.7, 436.5 86.7, 433.0 84.0 C 429.5 81.3, 432.5 70.7, 436.0 68.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 433.0 79.0 C 436.7 78.0, 442.2 71.8, 444.0 80.0 C 445.8 88.2, 446.5 122.3, 444.0 128.0 C 441.5 133.7, 434.3 119.5, 429.0 114.0 C 423.7 108.5, 413.2 99.7, 412.0 95.0 C 410.8 90.3, 418.5 88.7, 422.0 86.0 C 425.5 83.3, 429.3 80.0, 433.0 79.0 Z&quot; fill=&quot;url(#secondaryGrad)&quot; data-muscle=&quot;traps&quot; /&gt;
+    &lt;path d=&quot;M 457.0 79.0 C 453.3 78.0, 447.8 71.8, 446.0 80.0 C 444.2 88.2, 443.5 122.3, 446.0 128.0 C 448.5 133.7, 455.7 119.5, 461.0 114.0 C 466.3 108.5, 476.8 99.7, 478.0 95.0 C 479.2 90.3, 471.5 88.7, 468.0 86.0 C 464.5 83.3, 460.7 80.0, 457.0 79.0 Z&quot; fill=&quot;url(#secondaryGrad)&quot; data-muscle=&quot;traps&quot; /&gt;
+    &lt;path d=&quot;M 410.0 94.0 C 407.7 92.5, 401.7 96.2, 398.0 99.0 C 394.3 101.8, 390.2 106.7, 388.0 111.0 C 385.8 115.3, 384.0 121.5, 385.0 125.0 C 386.0 128.5, 390.8 132.2, 394.0 132.0 C 397.2 131.8, 401.0 128.0, 404.0 124.0 C 407.0 120.0, 411.0 113.0, 412.0 108.0 C 413.0 103.0, 412.3 95.5, 410.0 94.0 Z&quot; fill=&quot;url(#primaryGrad)&quot; data-muscle=&quot;shoulders&quot; /&gt;
+    &lt;path d=&quot;M 480.0 94.0 C 482.3 92.5, 488.3 96.2, 492.0 99.0 C 495.7 101.8, 499.8 106.7, 502.0 111.0 C 504.2 115.3, 506.0 121.5, 505.0 125.0 C 504.0 128.5, 499.2 132.2, 496.0 132.0 C 492.8 131.8, 489.0 128.0, 486.0 124.0 C 483.0 120.0, 479.0 113.0, 478.0 108.0 C 477.0 103.0, 477.7 95.5, 480.0 94.0 Z&quot; fill=&quot;url(#primaryGrad)&quot; data-muscle=&quot;shoulders&quot; /&gt;
+    &lt;path d=&quot;M 414.0 108.0 C 416.5 103.7, 424.2 114.3, 429.0 118.0 C 433.8 121.7, 440.7 124.3, 443.0 130.0 C 445.3 135.7, 445.8 148.3, 443.0 152.0 C 440.2 155.7, 430.8 153.3, 426.0 152.0 C 421.2 150.7, 416.0 151.3, 414.0 144.0 C 412.0 136.7, 411.5 112.3, 414.0 108.0 Z&quot; fill=&quot;url(#secondaryGrad)&quot; data-muscle=&quot;upper-back&quot; /&gt;
+    &lt;path d=&quot;M 476.0 108.0 C 473.5 103.7, 465.8 114.3, 461.0 118.0 C 456.2 121.7, 449.3 124.3, 447.0 130.0 C 444.7 135.7, 444.2 148.3, 447.0 152.0 C 449.8 155.7, 459.2 153.3, 464.0 152.0 C 468.8 150.7, 474.0 151.3, 476.0 144.0 C 478.0 136.7, 478.5 112.3, 476.0 108.0 Z&quot; fill=&quot;url(#secondaryGrad)&quot; data-muscle=&quot;upper-back&quot; /&gt;
+    &lt;path d=&quot;M 407.0 127.0 C 408.2 127.0, 409.2 141.2, 415.0 146.0 C 420.8 150.8, 437.7 150.5, 442.0 156.0 C 446.3 161.5, 444.2 173.8, 441.0 179.0 C 437.8 184.2, 427.8 189.2, 423.0 187.0 C 418.2 184.8, 414.5 172.8, 412.0 166.0 C 409.5 159.2, 408.8 152.5, 408.0 146.0 C 407.2 139.5, 405.8 127.0, 407.0 127.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;lats&quot; /&gt;
+    &lt;path d=&quot;M 483.0 127.0 C 481.8 127.0, 480.8 141.2, 475.0 146.0 C 469.2 150.8, 452.3 150.5, 448.0 156.0 C 443.7 161.5, 445.8 173.8, 449.0 179.0 C 452.2 184.2, 462.2 189.2, 467.0 187.0 C 471.8 184.8, 475.5 172.8, 478.0 166.0 C 480.5 159.2, 481.2 152.5, 482.0 146.0 C 482.8 139.5, 484.2 127.0, 483.0 127.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;lats&quot; /&gt;
+    &lt;path d=&quot;M 422.0 184.0 C 426.3 181.5, 439.5 175.3, 443.0 179.0 C 446.5 182.7, 446.5 201.7, 443.0 206.0 C 439.5 210.3, 426.3 207.0, 422.0 205.0 C 417.7 203.0, 417.0 197.5, 417.0 194.0 C 417.0 190.5, 417.7 186.5, 422.0 184.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;lower-back&quot; /&gt;
+    &lt;path d=&quot;M 468.0 184.0 C 463.7 181.5, 450.5 175.3, 447.0 179.0 C 443.5 182.7, 443.5 201.7, 447.0 206.0 C 450.5 210.3, 463.7 207.0, 468.0 205.0 C 472.3 203.0, 473.0 197.5, 473.0 194.0 C 473.0 190.5, 472.3 186.5, 468.0 184.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;lower-back&quot; /&gt;
+    &lt;path d=&quot;M 385.0 124.0 C 388.3 121.5, 394.3 126.7, 396.0 131.0 C 397.7 135.3, 396.3 143.8, 395.0 150.0 C 393.7 156.2, 390.8 165.7, 388.0 168.0 C 385.2 170.3, 380.0 167.7, 378.0 164.0 C 376.0 160.3, 374.8 152.7, 376.0 146.0 C 377.2 139.3, 381.7 126.5, 385.0 124.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;triceps&quot; /&gt;
+    &lt;path d=&quot;M 505.0 124.0 C 501.7 121.5, 495.7 126.7, 494.0 131.0 C 492.3 135.3, 493.7 143.8, 495.0 150.0 C 496.3 156.2, 499.2 165.7, 502.0 168.0 C 504.8 170.3, 510.0 167.7, 512.0 164.0 C 514.0 160.3, 515.2 152.7, 514.0 146.0 C 512.8 139.3, 508.3 126.5, 505.0 124.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;triceps&quot; /&gt;
+    &lt;path d=&quot;M 376.0 166.0 C 379.8 162.7, 386.2 166.7, 387.0 172.0 C 387.8 177.3, 383.8 189.7, 381.0 198.0 C 378.2 206.3, 373.5 218.7, 370.0 222.0 C 366.5 225.3, 361.0 223.0, 360.0 218.0 C 359.0 213.0, 361.3 200.7, 364.0 192.0 C 366.7 183.3, 372.2 169.3, 376.0 166.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;forearms&quot; /&gt;
+    &lt;path d=&quot;M 514.0 166.0 C 510.2 162.7, 503.8 166.7, 503.0 172.0 C 502.2 177.3, 506.2 189.7, 509.0 198.0 C 511.8 206.3, 516.5 218.7, 520.0 222.0 C 523.5 225.3, 529.0 223.0, 530.0 218.0 C 531.0 213.0, 528.7 200.7, 526.0 192.0 C 523.3 183.3, 517.8 169.3, 514.0 166.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;forearms&quot; /&gt;
+    &lt;path d=&quot;M 358.0 221.0 C 360.8 220.5, 366.8 221.3, 368.0 225.0 C 369.2 228.7, 367.2 239.0, 365.0 243.0 C 362.8 247.0, 357.8 249.5, 355.0 249.0 C 352.2 248.5, 348.7 243.5, 348.0 240.0 C 347.3 236.5, 349.3 231.2, 351.0 228.0 C 352.7 224.8, 355.2 221.5, 358.0 221.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 532.0 221.0 C 529.2 220.5, 523.2 221.3, 522.0 225.0 C 520.8 228.7, 522.8 239.0, 525.0 243.0 C 527.2 247.0, 532.2 249.5, 535.0 249.0 C 537.8 248.5, 541.3 243.5, 542.0 240.0 C 542.7 236.5, 540.7 231.2, 539.0 228.0 C 537.3 224.8, 534.8 221.5, 532.0 221.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 415.0 206.0 C 420.7 203.7, 438.2 203.2, 443.0 207.0 C 447.8 210.8, 444.3 222.8, 444.0 229.0 C 443.7 235.2, 444.0 240.7, 441.0 244.0 C 438.0 247.3, 430.8 249.8, 426.0 249.0 C 421.2 248.2, 414.8 243.7, 412.0 239.0 C 409.2 234.3, 408.5 226.5, 409.0 221.0 C 409.5 215.5, 409.3 208.3, 415.0 206.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;glutes&quot; /&gt;
+    &lt;path d=&quot;M 475.0 206.0 C 469.3 203.7, 451.8 203.2, 447.0 207.0 C 442.2 210.8, 445.7 222.8, 446.0 229.0 C 446.3 235.2, 446.0 240.7, 449.0 244.0 C 452.0 247.3, 459.2 249.8, 464.0 249.0 C 468.8 248.2, 475.2 243.7, 478.0 239.0 C 480.8 234.3, 481.5 226.5, 481.0 221.0 C 480.5 215.5, 480.7 208.3, 475.0 206.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;glutes&quot; /&gt;
+    &lt;path d=&quot;M 412.0 244.0 C 415.0 242.7, 422.5 249.2, 427.0 250.0 C 431.5 250.8, 437.2 241.2, 439.0 249.0 C 440.8 256.8, 441.0 288.8, 438.0 297.0 C 435.0 305.2, 425.3 301.5, 421.0 298.0 C 416.7 294.5, 414.0 282.7, 412.0 276.0 C 410.0 269.3, 409.0 263.3, 409.0 258.0 C 409.0 252.7, 409.0 245.3, 412.0 244.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;hamstrings&quot; /&gt;
+    &lt;path d=&quot;M 478.0 244.0 C 475.0 242.7, 467.5 249.2, 463.0 250.0 C 458.5 250.8, 452.8 241.2, 451.0 249.0 C 449.2 256.8, 449.0 288.8, 452.0 297.0 C 455.0 305.2, 464.7 301.5, 469.0 298.0 C 473.3 294.5, 476.0 282.7, 478.0 276.0 C 480.0 269.3, 481.0 263.3, 481.0 258.0 C 481.0 252.7, 481.0 245.3, 478.0 244.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;hamstrings&quot; /&gt;
+    &lt;path d=&quot;M 416.0 302.0 C 419.5 300.0, 433.5 300.0, 437.0 302.0 C 440.5 304.0, 440.5 312.0, 437.0 314.0 C 433.5 316.0, 419.5 316.0, 416.0 314.0 C 412.5 312.0, 412.5 304.0, 416.0 302.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 474.0 302.0 C 470.5 300.0, 456.5 300.0, 453.0 302.0 C 449.5 304.0, 449.5 312.0, 453.0 314.0 C 456.5 316.0, 470.5 316.0, 474.0 314.0 C 477.5 312.0, 477.5 304.0, 474.0 302.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 414.0 318.0 C 418.2 313.3, 432.8 313.7, 437.0 318.0 C 441.2 322.3, 439.7 334.3, 439.0 344.0 C 438.3 353.7, 435.8 370.7, 433.0 376.0 C 430.2 381.3, 425.5 381.0, 422.0 376.0 C 418.5 371.0, 413.3 355.7, 412.0 346.0 C 410.7 336.3, 409.8 322.7, 414.0 318.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;calves&quot; /&gt;
+    &lt;path d=&quot;M 476.0 318.0 C 471.8 313.3, 457.2 313.7, 453.0 318.0 C 448.8 322.3, 450.3 334.3, 451.0 344.0 C 451.7 353.7, 454.2 370.7, 457.0 376.0 C 459.8 381.3, 464.5 381.0, 468.0 376.0 C 471.5 371.0, 476.7 355.7, 478.0 346.0 C 479.3 336.3, 480.2 322.7, 476.0 318.0 Z&quot; fill=&quot;url(#inactiveGrad)&quot; data-muscle=&quot;calves&quot; /&gt;
+    &lt;path d=&quot;M 421.0 379.0 C 424.0 378.0, 430.5 376.8, 433.0 379.0 C 435.5 381.2, 437.5 388.8, 436.0 392.0 C 434.5 395.2, 427.8 397.7, 424.0 398.0 C 420.2 398.3, 414.5 396.2, 413.0 394.0 C 411.5 391.8, 413.7 387.5, 415.0 385.0 C 416.3 382.5, 418.0 380.0, 421.0 379.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+    &lt;path d=&quot;M 469.0 379.0 C 466.0 378.0, 459.5 376.8, 457.0 379.0 C 454.5 381.2, 452.5 388.8, 454.0 392.0 C 455.5 395.2, 462.2 397.7, 466.0 398.0 C 469.8 398.3, 475.5 396.2, 477.0 394.0 C 478.5 391.8, 476.3 387.5, 475.0 385.0 C 473.7 382.5, 472.0 380.0, 469.0 379.0 Z&quot; fill=&quot;#3B4250&quot; data-muscle=&quot;_base&quot; /&gt;
+  &lt;/g&gt;
+  &lt;text x=&quot;155&quot; y=&quot;422&quot; text-anchor=&quot;middle&quot; font-family=&quot;system-ui, -apple-system, sans-serif&quot; font-size=&quot;12&quot; font-weight=&quot;600&quot; letter-spacing=&quot;1.5&quot; fill=&quot;#6B7280&quot;&gt;FRONT&lt;/text&gt;
+  &lt;text x=&quot;445&quot; y=&quot;422&quot; text-anchor=&quot;middle&quot; font-family=&quot;system-ui, -apple-system, sans-serif&quot; font-size=&quot;12&quot; font-weight=&quot;600&quot; letter-spacing=&quot;1.5&quot; fill=&quot;#6B7280&quot;&gt;BACK&lt;/text&gt;
+  &lt;circle cx=&quot;242&quot; cy=&quot;420&quot; r=&quot;5&quot; fill=&quot;#22C55E&quot; /&gt;
+  &lt;text x=&quot;252&quot; y=&quot;424&quot; font-family=&quot;system-ui, -apple-system, sans-serif&quot; font-size=&quot;11&quot; fill=&quot;#D1D5DB&quot;&gt;Primary&lt;/text&gt;
+  &lt;circle cx=&quot;312&quot; cy=&quot;420&quot; r=&quot;5&quot; fill=&quot;#22C55E&quot; fill-opacity=&quot;0.52&quot; /&gt;
+  &lt;text x=&quot;322&quot; y=&quot;424&quot; font-family=&quot;system-ui, -apple-system, sans-serif&quot; font-size=&quot;11&quot; fill=&quot;#9CA3AF&quot;&gt;Secondary&lt;/text&gt;
+&lt;/svg&gt;
+
+=====================================================================
+5. PRIMARY & SECONDARY MUSCLE MAPPINGS (ALL 31 EXERCISES)
+=====================================================================
+{
+  "arm-circles": {
+    "label": "Arm Circles",
+    "primary": [
+      "shoulders"
+    ],
+    "secondary": [
+      "biceps",
+      "traps",
+      "upper-back"
+    ]
+  },
+  "jumping-jack": {
+    "label": "Jumping Jacks",
+    "primary": [
+      "calves",
+      "shoulders"
+    ],
+    "secondary": [
+      "quads",
+      "glutes",
+      "abs"
+    ]
+  },
+  "inchworm": {
+    "label": "Inchworms",
+    "primary": [
+      "abs",
+      "shoulders"
+    ],
+    "secondary": [
+      "hamstrings",
+      "chest",
+      "triceps",
+      "lower-back"
+    ]
+  },
+  "push-up": {
+    "label": "Standard Push-ups",
+    "primary": [
+      "chest"
+    ],
+    "secondary": [
+      "triceps",
+      "shoulders",
+      "abs"
+    ]
+  },
+  "pike-push-up": {
+    "label": "Pike Push-ups",
+    "primary": [
+      "shoulders"
+    ],
+    "secondary": [
+      "triceps",
+      "chest",
+      "traps",
+      "abs"
+    ]
+  },
+  "bench-dips": {
+    "label": "Tricep Dips",
+    "primary": [
+      "triceps"
+    ],
+    "secondary": [
+      "chest",
+      "shoulders"
+    ]
+  },
+  "plank-shoulder-taps": {
+    "label": "Plank Shoulder Taps",
+    "primary": [
+      "abs",
+      "obliques"
+    ],
+    "secondary": [
+      "shoulders",
+      "triceps",
+      "chest"
+    ]
+  },
+  "burpees": {
+    "label": "Burpees",
+    "primary": [
+      "quads",
+      "chest"
+    ],
+    "secondary": [
+      "shoulders",
+      "triceps",
+      "glutes",
+      "calves",
+      "abs"
+    ]
+  },
+  "mountain-climbers": {
+    "label": "Mountain Climbers",
+    "primary": [
+      "abs"
+    ],
+    "secondary": [
+      "shoulders",
+      "quads",
+      "obliques",
+      "chest"
+    ]
+  },
+  "bicycle-crunches": {
+    "label": "Bicycle Crunches",
+    "primary": [
+      "abs",
+      "obliques"
+    ],
+    "secondary": [
+      "quads"
+    ]
+  },
+  "squat": {
+    "label": "Bodyweight Squats",
+    "primary": [
+      "quads",
+      "glutes"
+    ],
+    "secondary": [
+      "hamstrings",
+      "calves",
+      "lower-back",
+      "abs"
+    ]
+  },
+  "lunges": {
+    "label": "Lunges",
+    "primary": [
+      "quads",
+      "glutes"
+    ],
+    "secondary": [
+      "hamstrings",
+      "calves",
+      "abs"
+    ]
+  },
+  "glute-bridge": {
+    "label": "Glute Bridge",
+    "primary": [
+      "glutes"
+    ],
+    "secondary": [
+      "hamstrings",
+      "lower-back",
+      "abs"
+    ]
+  },
+  "calf-raises": {
+    "label": "Calf Raises",
+    "primary": [
+      "calves"
+    ],
+    "secondary": []
+  },
+  "plank": {
+    "label": "Forearm Plank",
+    "primary": [
+      "abs"
+    ],
+    "secondary": [
+      "obliques",
+      "shoulders",
+      "lower-back",
+      "glutes"
+    ]
+  },
+  "high-knees": {
+    "label": "High Knees",
+    "primary": [
+      "quads",
+      "calves"
+    ],
+    "secondary": [
+      "abs",
+      "glutes",
+      "hamstrings"
+    ]
+  },
+  "butt-kicks": {
+    "label": "Butt Kicks",
+    "primary": [
+      "hamstrings",
+      "calves"
+    ],
+    "secondary": [
+      "glutes",
+      "quads"
+    ]
+  },
+  "wall-sit": {
+    "label": "Wall Sit",
+    "primary": [
+      "quads"
+    ],
+    "secondary": [
+      "glutes",
+      "calves",
+      "abs"
+    ]
+  },
+  "side-plank": {
+    "label": "Side Plank",
+    "primary": [
+      "obliques"
+    ],
+    "secondary": [
+      "abs",
+      "shoulders",
+      "glutes",
+      "lower-back"
+    ]
+  },
+  "russian-twist": {
+    "label": "Russian Twist",
+    "primary": [
+      "obliques",
+      "abs"
+    ],
+    "secondary": [
+      "lower-back"
+    ]
+  },
+  "leg-raises": {
+    "label": "Leg Raises",
+    "primary": [
+      "abs"
+    ],
+    "secondary": [
+      "obliques",
+      "quads"
+    ]
+  },
+  "flutter-kicks": {
+    "label": "Flutter Kicks",
+    "primary": [
+      "abs"
+    ],
+    "secondary": [
+      "quads",
+      "obliques"
+    ]
+  },
+  "superman": {
+    "label": "Superman",
+    "primary": [
+      "lower-back"
+    ],
+    "secondary": [
+      "glutes",
+      "hamstrings",
+      "upper-back",
+      "shoulders"
+    ]
+  },
+  "reverse-crunch": {
+    "label": "Reverse Crunch",
+    "primary": [
+      "abs"
+    ],
+    "secondary": [
+      "obliques"
+    ]
+  },
+  "diamond-push-up": {
+    "label": "Diamond Push-ups",
+    "primary": [
+      "triceps",
+      "chest"
+    ],
+    "secondary": [
+      "shoulders",
+      "abs"
+    ]
+  },
+  "sumo-squat": {
+    "label": "Sumo Squat",
+    "primary": [
+      "glutes",
+      "quads"
+    ],
+    "secondary": [
+      "hamstrings",
+      "calves",
+      "lower-back"
+    ]
+  },
+  "lateral-lunge": {
+    "label": "Lateral Lunge",
+    "primary": [
+      "quads",
+      "glutes"
+    ],
+    "secondary": [
+      "hamstrings",
+      "calves",
+      "abs"
+    ]
+  },
+  "step-ups": {
+    "label": "Step Ups",
+    "primary": [
+      "quads",
+      "glutes"
+    ],
+    "secondary": [
+      "hamstrings",
+      "calves"
+    ]
+  },
+  "skaters": {
+    "label": "Skaters",
+    "primary": [
+      "glutes",
+      "quads"
+    ],
+    "secondary": [
+      "calves",
+      "hamstrings",
+      "obliques"
+    ]
+  },
+  "childs-pose": {
+    "label": "Child's Pose",
+    "primary": [
+      "lower-back",
+      "lats"
+    ],
+    "secondary": [
+      "shoulders",
+      "glutes",
+      "upper-back"
+    ]
+  },
+  "cobra-stretch": {
+    "label": "Cobra Stretch",
+    "primary": [
+      "abs",
+      "lower-back"
+    ],
+    "secondary": [
+      "chest",
+      "shoulders"
+    ]
+  }
+}
+
+=====================================================================
+FINAL VERIFICATION
+=====================================================================
+Run `npm run lint` (`tsc --noEmit`) and `npm run build` to confirm zero errors, then summarize every file changed.

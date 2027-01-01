@@ -32,28 +32,24 @@ function buildMealSuggestions(profile: UserProfileAnswers, targets: CalculatedTa
     return {
       breakfast: {
         title: 'Chire Doi & Roasted Chana',
-        nameBn: 'চিঁড়ে দই ও ভাজা ছোলা',
         suggestion: 'Flattened rice with plain curd, banana, and a handful of roasted chana.',
         approxCalories: Math.round(cal * 0.24),
         approxProteinG: Math.round(prot * 0.2),
       },
       lunch: {
         title: 'Bhaat, Moong Dal & Chhanar Dalna',
-        nameBn: 'ভাত, মুগ ডাল ও ছানার ডালনা',
         suggestion: 'Steamed rice with thick yellow moong dal, homemade chhana curry, and cucumber salad.',
         approxCalories: Math.round(cal * 0.36),
         approxProteinG: Math.round(prot * 0.36),
       },
       dinner: {
         title: 'Ruti, Soyabean Curry & Shukto',
-        nameBn: 'রুটি, সয়াবিনের তরকারি ও শুক্তো',
         suggestion: 'Whole-wheat ruti with high-protein soyabean chunks curry and light mixed vegetables.',
         approxCalories: Math.round(cal * 0.28),
         approxProteinG: Math.round(prot * 0.32),
       },
       snacks: {
         title: 'Muri, Roasted Peanuts & Cha',
-        nameBn: 'মুড়ি, ভাজা বাদাম ও চা',
         suggestion: 'Puffed rice with roasted peanuts, chopped onion, and sugar-free tea.',
         approxCalories: Math.round(cal * 0.12),
         approxProteinG: Math.round(prot * 0.12),
@@ -65,28 +61,24 @@ function buildMealSuggestions(profile: UserProfileAnswers, targets: CalculatedTa
     return {
       breakfast: {
         title: 'Ruti & 2 Boiled Eggs',
-        nameBn: 'রুটি ও ২টো ডিম সেদ্ধ',
         suggestion: '2 whole-wheat ruti with 2 boiled eggs and a cup of warm milk or black tea.',
         approxCalories: Math.round(cal * 0.24),
         approxProteinG: Math.round(prot * 0.25),
       },
       lunch: {
         title: 'Bhaat, Masoor Dal & Dimer Jhol',
-        nameBn: 'ভাত, মসুর ডাল ও ডিমের ঝোল',
         suggestion: 'Steamed rice, thick masoor dal, light egg curry, and steamed greens.',
         approxCalories: Math.round(cal * 0.36),
         approxProteinG: Math.round(prot * 0.34),
       },
       dinner: {
         title: 'Ruti, Paneer Bhurji & Dal',
-        nameBn: 'রুটি, পনির ভুর্জি ও ডাল',
         suggestion: 'Whole-wheat ruti with low-oil paneer bhurji and light vegetable sabzi.',
         approxCalories: Math.round(cal * 0.28),
         approxProteinG: Math.round(prot * 0.29),
       },
       snacks: {
         title: 'Tok Doi & Chana',
-        nameBn: 'টক দই ও ছোলা সেদ্ধ',
         suggestion: 'A bowl of plain curd with boiled chickpeas and roasted cumin.',
         approxCalories: Math.round(cal * 0.12),
         approxProteinG: Math.round(prot * 0.12),
@@ -97,28 +89,24 @@ function buildMealSuggestions(profile: UserProfileAnswers, targets: CalculatedTa
   return {
     breakfast: {
       title: 'Chire Doi & 2 Boiled Eggs',
-      nameBn: 'চিঁড়ে দই ও ২টো ডিম সেদ্ধ',
       suggestion: 'Light flattened rice with curd alongside 2 boiled eggs for steady morning protein.',
       approxCalories: Math.round(cal * 0.24),
       approxProteinG: Math.round(prot * 0.24),
     },
     lunch: {
       title: 'Bhaat, Masoor Dal & Rui Macher Jhol',
-      nameBn: 'ভাত, মসুর ডাল ও রুই মাছের ঝোল',
       suggestion: 'Controlled rice portion with thick masoor dal, light rohu fish curry, and salad.',
       approxCalories: Math.round(cal * 0.36),
       approxProteinG: Math.round(prot * 0.36),
     },
     dinner: {
       title: 'Ruti & Chicken Kosha (Low Oil)',
-      nameBn: 'রুটি ও হালকা চিকেন কষা',
       suggestion: 'Whole-wheat ruti with lean home-cooked chicken and cucumber-tomato salad.',
       approxCalories: Math.round(cal * 0.28),
       approxProteinG: Math.round(prot * 0.3),
     },
     snacks: {
       title: 'Muri, Roasted Peanuts & Boiled Egg',
-      nameBn: 'মুড়ি, বাদাম ও ডিম সেদ্ধ',
       suggestion: 'Crisp muri with a small portion of peanuts or 1 egg white in the evening.',
       approxCalories: Math.round(cal * 0.12),
       approxProteinG: Math.round(prot * 0.1),

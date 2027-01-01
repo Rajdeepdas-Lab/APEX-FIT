@@ -69,6 +69,33 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [heightUnit, setHeightUnit] = useState<'cm' | 'ft'>('cm');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [holdProgress, setHoldProgress] = useState(0);
+  const holdTimerRef = React.useRef<number | null>(null);
+
+  const cancelHold = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearInterval(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    setHoldProgress(0);
+  };
+
+  React.useEffect(() => () => cancelHold(), []);
+
+  const startHoldToCommit = () => {
+    if (submitting || isEditing) return;
+    cancelHold();
+    const startMs = Date.now();
+    const durationMs = 1200;
+    holdTimerRef.current = window.setInterval(() => {
+      const pct = Math.min(100, Math.round(((Date.now() - startMs) / durationMs) * 100));
+      setHoldProgress(pct);
+      if (pct >= 100) {
+        cancelHold();
+        handleGenerate();
+      }
+    }, 30);
+  };
 
   const isSummary = step === TOTAL_QUESTIONS + 1;
   const progressPct = Math.min(100, Math.round((Math.min(step, TOTAL_QUESTIONS) / TOTAL_QUESTIONS) * 100));
@@ -1160,24 +1187,49 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       {/* Sticky Bottom Action */}
       <div className="sticky bottom-0 pt-3 pb-safe bg-gradient-to-t from-black via-black to-transparent">
         {isSummary ? (
-          <button
-            type="button"
-            onClick={handleGenerate}
-            disabled={submitting}
-            className="w-full min-h-[54px] rounded-2xl bg-[#22C55E] text-black font-bold text-base flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
-          >
-            {submitting ? (
-              <>
-                <Loader2 className="w-5 h-5 animate-spin" />
-                <span>Calculating targets & building plan...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-5 h-5" />
-                <span>Generate my plan</span>
-              </>
+          <div className="space-y-2">
+            {!isEditing && !submitting && (
+              <button
+                type="button"
+                onPointerDown={startHoldToCommit}
+                onPointerUp={cancelHold}
+                onPointerLeave={cancelHold}
+                onPointerCancel={cancelHold}
+                className="relative w-full min-h-[54px] rounded-2xl bg-[#0F1114] border border-[#22C55E] text-white font-bold text-sm overflow-hidden flex items-center justify-center select-none touch-none"
+              >
+                <div
+                  className="absolute inset-y-0 left-0 bg-[#22C55E]/35 transition-[width] duration-75"
+                  style={{ width: `${holdProgress}%` }}
+                />
+                <span className="relative z-10 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#22C55E]" />
+                  <span>
+                    {holdProgress > 0
+                      ? `Hold to commit... ${holdProgress}%`
+                      : 'Tap & Hold to Commit (1.2s)'}
+                  </span>
+                </span>
+              </button>
             )}
-          </button>
+            <button
+              type="button"
+              onClick={handleGenerate}
+              disabled={submitting}
+              className="w-full min-h-[50px] rounded-2xl bg-[#22C55E] text-black font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>Calculating targets &amp; building plan...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4" />
+                  <span>{isEditing ? 'Save & regenerate plan' : 'Generate my plan now'}</span>
+                </>
+              )}
+            </button>
+          </div>
         ) : (
           <button
             type="button"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   Bell,
@@ -61,7 +61,6 @@ import {
   rescheduleAllReminders,
 } from './services/remindersService';
 import {
-  buildSampleWeekActivity,
   buildStagesFromTotalHours,
   calculateStepCalories,
   calculateStepDistanceKm,
@@ -72,6 +71,7 @@ import {
   syncTodayFromHealthConnect,
 } from './services/healthConnectService';
 import { calculateTargets, getTodayDateKey } from './utils/calculations';
+import { resolveWorkoutSettings } from './services/workoutFeedbackService';
 import {
   ActivityDayRecord,
   AppTab,
@@ -89,6 +89,34 @@ import {
   WorkoutDayPlan,
   WorkoutSessionRecord,
 } from './types';
+import {
+  AvatarPresetId,
+  CustomWorkoutSplit,
+  GpsRunRecord,
+  PlanTrack,
+  SoloProgressStats,
+} from './types/muscleDrive';
+import {
+  XP_REWARDS,
+  applySoloXpPatch,
+  createDefaultSoloProgress,
+  resolveActivePlanTrack,
+} from './data/achievements';
+import { COMEBACK_WORKOUT_DAY, getNextBeginnerDay } from './data/beginnerPlan30';
+import { matchWarmupCooldownAnimationId } from './data/exerciseCatalog';
+import { preloadExerciseVideos } from './utils/videoPreloader';
+import { computeStreaksFromSessions } from './utils/soloHelpers';
+import {
+  clearLocalSoloData,
+  deleteCustomSplit,
+  deleteGpsRun,
+  getCustomSplits,
+  getGpsRuns,
+  getSoloProgress,
+  saveCustomSplit,
+  saveGpsRun,
+  saveSoloProgress,
+} from './services/soloService';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SplashScreen } from './components/SplashScreen';
 import { LoginScreen } from './components/LoginScreen';
@@ -148,7 +176,17 @@ function MainApp() {
   const [customFoods, setCustomFoods] = useState<FoodItem[]>([]);
   const [coachMessages, setCoachMessages] = useState<CoachMessageRecord[]>([]);
   const [coachLoading, setCoachLoading] = useState(false);
+  const [coachPrefill, setCoachPrefill] = useState<string | null>(null);
   const [inAppReminder, setInAppReminder] = useState<InAppReminderAlert | null>(null);
+
+  const [soloProgress, setSoloProgress] = useState<SoloProgressStats>(() =>
+    createDefaultSoloProgress()
+  );
+  const [gpsRuns, setGpsRuns] = useState<GpsRunRecord[]>([]);
+  const [customSplits, setCustomSplits] = useState<CustomWorkoutSplit[]>([]);
+  const [activeBeginnerDayNum, setActiveBeginnerDayNum] = useState<number | null>(null);
+  const [activeIsComeback, setActiveIsComeback] = useState(false);
+  const [openRunTrackerSignal, setOpenRunTrackerSignal] = useState(0);
 
   useEffect(() => {
     const onReminder = (event: Event) => {
@@ -161,11 +199,72 @@ function MainApp() {
     return () => window.removeEventListener(IN_APP_REMINDER_EVENT, onReminder);
   }, []);
 
+  const videosPreloadStartedRef = useRef(false);
+
   useEffect(() => {
     cacheFoodDatabaseOffline();
     const timer = window.setTimeout(() => setSplashDone(true), 1450);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // Preload and cache all 38 hosted MP4 videos once on startup after initial paint
+  useEffect(() => {
+    if (videosPreloadStartedRef.current) return;
+
+    const collectPriorityIds = (): string[] => {
+      const ids: string[] = [];
+      const addDay = (day?: { warmup?: string[]; exercises?: Array<{ id?: string; name?: string }>; cooldown?: string[] }) => {
+        if (!day) return;
+        for (const item of day.warmup || []) {
+          const matched = matchWarmupCooldownAnimationId(item);
+          if (matched) ids.push(matched);
+        }
+        for (const ex of day.exercises || []) {
+          if (ex.id) ids.push(ex.id);
+          if (ex.name) {
+            const matched = matchWarmupCooldownAnimationId(ex.name);
+            if (matched) ids.push(matched);
+          }
+        }
+        for (const item of day.cooldown || []) {
+          const matched = matchWarmupCooldownAnimationId(item);
+          if (matched) ids.push(matched);
+        }
+      };
+
+      const beginnerDay = getNextBeginnerDay(soloProgress.completedBeginnerDays);
+      addDay(beginnerDay);
+      if (plan?.weeklyWorkouts?.length) {
+        const jsDay = new Date().getDay();
+        const planIdx = jsDay === 0 ? 6 : jsDay - 1;
+        addDay(plan.weeklyWorkouts[planIdx] || plan.weeklyWorkouts[0]);
+      }
+      return ids;
+    };
+
+    const startPreload = () => {
+      if (videosPreloadStartedRef.current) return;
+      videosPreloadStartedRef.current = true;
+      void preloadExerciseVideos(collectPriorityIds());
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(startPreload, { timeout: 100 });
+      return () => {
+        win.cancelIdleCallback?.(idleId);
+      };
+    }
+
+    const timeoutId = window.setTimeout(startPreload, 100);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
+
+
 
   useEffect(() => {
     let active = true;
@@ -203,26 +302,23 @@ function MainApp() {
       const hc = await checkHealthConnectAvailability();
       setHealthConnectStatus(hc);
 
-      let workingDays = currentDays;
-      if (workingDays.length === 0) {
-        workingDays = buildSampleWeekActivity({
-          uid,
-          heightCm: docData.profile.heightCm,
-          weightKg: docData.profile.weightKg,
-          targetWeightKg: docData.profile.targetWeightKg,
-          age: docData.profile.age,
-          gender: docData.profile.gender,
-          goal: docData.profile.goal,
-          activityLevel: docData.profile.activityLevel,
-          defaultSleepHours: docData.profile.sleepHours,
-        });
-      }
-
-      const avg = Math.round(
-        workingDays.reduce((s, d) => s + (d.steps || 0), 0) / Math.max(1, workingDays.length)
+      const realDays = currentDays.filter(
+        (d) => d.source === 'health_connect' || d.source === 'manual'
       );
+      const realStepDays = realDays.filter(
+        (d) => d.source === 'health_connect' || d.steps > 0
+      );
+      const realLast7Steps = realStepDays.slice(-7);
+
+      const avg =
+        realLast7Steps.length >= 3
+          ? Math.round(
+              realLast7Steps.reduce((s, d) => s + (d.steps || 0), 0) / realLast7Steps.length
+            )
+          : 0;
       const stepPlan = computeDeterministicStepPlan({
         sevenDayAvgSteps: avg,
+        realDaysCount: realStepDays.length,
         age: docData.profile.age,
         gender: docData.profile.gender,
         weightKg: docData.profile.weightKg,
@@ -233,7 +329,7 @@ function MainApp() {
       });
 
       const todayKey = getTodayDateKey();
-      const existingToday = workingDays.find((d) => d.date === todayKey);
+      const existingToday = realDays.find((d) => d.date === todayKey);
       const synced = await syncTodayFromHealthConnect({
         uid,
         heightCm: docData.profile.heightCm,
@@ -244,9 +340,15 @@ function MainApp() {
 
       if (synced.synced) {
         const steps = synced.steps ?? existingToday?.steps ?? 0;
-        const sleepHours = synced.sleepHours ?? existingToday?.sleepHours ?? docData.profile.sleepHours;
+        const sleepHours = synced.sleepHours ?? existingToday?.sleepHours ?? 0;
         const sleepStages =
-          synced.sleepStages ?? existingToday?.sleepStages ?? buildStagesFromTotalHours(sleepHours);
+          synced.sleepStages ??
+          existingToday?.sleepStages ??
+          (sleepHours > 0 ? buildStagesFromTotalHours(sleepHours) : undefined);
+        const bedtime =
+          synced.bedtime ?? existingToday?.bedtime ?? (sleepHours > 0 ? '23:15' : undefined);
+        const wakeTime =
+          synced.wakeTime ?? existingToday?.wakeTime ?? (sleepHours > 0 ? '06:45' : undefined);
 
         const nextToday: ActivityDayRecord = {
           ownerId: uid,
@@ -258,15 +360,15 @@ function MainApp() {
           fatBurnTargetKcal: stepPlan.fatBurnTargetKcal,
           sleepHours,
           sleepQuality: getSleepQualityLabel(sleepHours, sleepStages?.awake ?? 15),
-          bedtime: synced.bedtime ?? existingToday?.bedtime ?? '23:15',
-          wakeTime: synced.wakeTime ?? existingToday?.wakeTime ?? '06:45',
-          sleepStages,
+          ...(bedtime ? { bedtime } : {}),
+          ...(wakeTime ? { wakeTime } : {}),
+          ...(sleepStages ? { sleepStages } : {}),
           source: 'health_connect',
           syncedAt: synced.syncedAt,
         };
         const saved = await upsertActivityDay(uid, nextToday);
         const merged = [
-          ...workingDays.filter((d) => d.date !== todayKey),
+          ...realDays.filter((d) => d.date !== todayKey),
           saved,
         ].sort((a, b) => a.date.localeCompare(b.date));
         setActivityDays(merged);
@@ -277,7 +379,7 @@ function MainApp() {
           await upsertDailyLog(uid, todayKey, updatedLog);
         }
       } else {
-        setActivityDays(workingDays);
+        setActivityDays(realDays);
       }
     },
     []
@@ -297,17 +399,31 @@ function MainApp() {
           setCustomWorkoutsLoading(true);
 
           const dateKey = getTodayDateKey();
-          const [planData, dayLog, recent, history, coach, custom, actDays, cwItems] =
-            await Promise.all([
-              getCurrentPlan(uid),
-              getDailyLog(uid, dateKey),
-              getRecentDailyLogs(uid, 21),
-              getWorkoutHistory(uid),
-              getCoachMessages(uid),
-              getCustomFoods(uid),
-              getRecentActivityDays(uid, 14),
-              getCustomWorkouts(uid),
-            ]);
+          const [
+            planData,
+            dayLog,
+            recent,
+            history,
+            coach,
+            custom,
+            actDays,
+            cwItems,
+            soloData,
+            runsData,
+            splitsData,
+          ] = await Promise.all([
+            getCurrentPlan(uid),
+            getDailyLog(uid, dateKey),
+            getRecentDailyLogs(uid, 21),
+            getWorkoutHistory(uid),
+            getCoachMessages(uid),
+            getCustomFoods(uid),
+            getRecentActivityDays(uid, 14),
+            getCustomWorkouts(uid),
+            getSoloProgress(uid),
+            getGpsRuns(uid),
+            getCustomSplits(uid),
+          ]);
 
           setPlan(planData);
           setTodayLog(dayLog);
@@ -316,6 +432,9 @@ function MainApp() {
           setCoachMessages(coach);
           setCustomFoods(custom);
           setCustomWorkouts(cwItems);
+          setSoloProgress(soloData);
+          setGpsRuns(runsData);
+          setCustomSplits(splitsData);
 
           await syncWatchActivityForUser(uid, docData, actDays, dayLog);
         }
@@ -339,48 +458,105 @@ function MainApp() {
       setPlan(null);
       setActivityDays([]);
       setCustomWorkouts([]);
+      setSoloProgress(createDefaultSoloProgress());
+      setGpsRuns([]);
+      setCustomSplits([]);
       return;
     }
     loadUserWorkspace(user.uid);
   }, [authReady, user, loadUserWorkspace]);
 
-  useEffect(() => {
-    if (!userDoc || !userDoc.onboardingCompleted) return;
-    const effectiveReminders =
-      userDoc.reminders ?? getDefaultReminderSettings(userDoc.profile);
-    rescheduleAllReminders(effectiveReminders);
+  const isOnboarded = Boolean(userDoc && userDoc.onboardingCompleted);
+  const effectiveReminders = useMemo(
+    () => (userDoc?.onboardingCompleted ? userDoc.reminders ?? getDefaultReminderSettings(userDoc.profile) : null),
+    [userDoc?.onboardingCompleted, userDoc?.reminders, userDoc?.profile]
+  );
+  const reminderSettingsKey = useMemo(
+    () => (effectiveReminders ? JSON.stringify(effectiveReminders) : ''),
+    [effectiveReminders]
+  );
 
+  const userRef = useRef(user);
+  const userDocRef = useRef(userDoc);
+  const activityDaysRef = useRef(activityDays);
+  const todayLogRef = useRef(todayLog);
+  const remindersRef = useRef(effectiveReminders);
+  const syncWatchActivityForUserRef = useRef(syncWatchActivityForUser);
+
+  useEffect(() => {
+    userRef.current = user;
+    userDocRef.current = userDoc;
+    activityDaysRef.current = activityDays;
+    todayLogRef.current = todayLog;
+    remindersRef.current = effectiveReminders;
+    syncWatchActivityForUserRef.current = syncWatchActivityForUser;
+  });
+
+  // Reschedule local reminders only when reminder settings actually change
+  useEffect(() => {
+    if (!reminderSettingsKey || !remindersRef.current) return;
+    rescheduleAllReminders(remindersRef.current);
+  }, [reminderSettingsKey]);
+
+  // Register notification tap listener once per onboarded session
+  useEffect(() => {
+    if (!isOnboarded) return;
+    let active = true;
     let removeTapListener: (() => void) | null = null;
     registerNotificationTapListener((tab) => {
+      if (!active) return;
       setHomeOverlay('none');
       setActiveTab(tab);
     }).then((cleanup) => {
-      removeTapListener = cleanup;
+      if (active) {
+        removeTapListener = cleanup;
+      } else {
+        cleanup?.();
+      }
     });
+    return () => {
+      active = false;
+      removeTapListener?.();
+    };
+  }, [isOnboarded]);
 
+  // Register Capacitor foreground resume listener independently of log/activity updates
+  useEffect(() => {
+    if (!isOnboarded || !Capacitor.isNativePlatform()) return;
+    let active = true;
     let appStateHandle: { remove: () => Promise<void> } | null = null;
-    if (Capacitor.isNativePlatform()) {
-      CapacitorApp.addListener('appStateChange', (state) => {
-        if (state.isActive) {
-          rescheduleAllReminders(effectiveReminders);
-          if (user) {
-            syncWatchActivityForUser(user.uid, userDoc, activityDays, todayLog);
-          }
+    CapacitorApp.addListener('appStateChange', (state) => {
+      if (!state.isActive) return;
+      if (remindersRef.current) {
+        rescheduleAllReminders(remindersRef.current);
+      }
+      const currentUser = userRef.current;
+      const currentDoc = userDocRef.current;
+      if (currentUser && currentDoc) {
+        syncWatchActivityForUserRef.current(
+          currentUser.uid,
+          currentDoc,
+          activityDaysRef.current,
+          todayLogRef.current
+        );
+      }
+    })
+      .then((h) => {
+        if (active) {
+          appStateHandle = h;
+        } else {
+          h.remove();
         }
       })
-        .then((h) => {
-          appStateHandle = h;
-        })
-        .catch(() => {
-          // Ignore listener failure
-        });
-    }
+      .catch(() => {
+        // Ignore listener failure
+      });
 
     return () => {
-      removeTapListener?.();
+      active = false;
       appStateHandle?.remove();
     };
-  }, [userDoc, user, activityDays, todayLog, syncWatchActivityForUser]);
+  }, [isOnboarded, user?.uid]);
 
   const handleGoogleLogin = async (options?: { forceRedirect?: boolean }) => {
     setAuthError(null);
@@ -401,16 +577,27 @@ function MainApp() {
     setHomeOverlay('none');
     setActiveTab('home');
     setEditingAnswers(false);
+    setSoloProgress(createDefaultSoloProgress());
+    setGpsRuns([]);
+    setCustomSplits([]);
+    setActiveBeginnerDayNum(null);
+    setActiveIsComeback(false);
   };
 
   const handleDeleteAccount = async () => {
     if (!user) return;
     await deleteAllUserDataAndAccount(user.firebaseUser, user.uid);
+    clearLocalSoloData(user.uid);
     setUser(null);
     setUserDoc(null);
     setPlan(null);
     setActivityDays([]);
     setCustomWorkouts([]);
+    setSoloProgress(createDefaultSoloProgress());
+    setGpsRuns([]);
+    setCustomSplits([]);
+    setActiveBeginnerDayNum(null);
+    setActiveIsComeback(false);
     setHomeOverlay('none');
     setActiveTab('home');
     setEditingAnswers(false);
@@ -497,6 +684,22 @@ function MainApp() {
     }
   };
 
+  const awardSoloUpdate = useCallback(
+    async (
+      xpDelta: number,
+      patch?: Partial<SoloProgressStats>,
+      extras?: { customSplitsCount?: number }
+    ) => {
+      if (!user) return;
+      const { next } = applySoloXpPatch(soloProgress, xpDelta, patch, {
+        customSplitsCount: extras?.customSplitsCount ?? customSplits.length,
+      });
+      setSoloProgress(next);
+      await saveSoloProgress(user.uid, next);
+    },
+    [user, soloProgress, customSplits.length]
+  );
+
   const handleUpdateLog = async (updated: DailyLog) => {
     if (!user) return;
     const withOwner = { ...updated, ownerId: user.uid };
@@ -507,6 +710,29 @@ function MainApp() {
       if (exists) return prev.map((l) => (l.date === withOwner.date ? withOwner : l));
       return [...prev, withOwner];
     });
+
+    if (userDoc) {
+      const todayKey = getTodayDateKey();
+      const targetGlasses = Math.max(6, Math.round((userDoc.targets.waterLitres * 1000) / 250));
+      const sameDay = soloProgress.dailyXpDate === todayKey;
+      const waterAlready = sameDay && soloProgress.dailyWaterXpAwarded;
+      const mealsAlready = sameDay && soloProgress.dailyMealsXpAwarded;
+      const dailyRunAlready = sameDay ? soloProgress.dailyRunXpAwarded : 0;
+
+      const grantWater = !waterAlready && withOwner.waterGlasses >= targetGlasses;
+      const grantMeals = !mealsAlready && withOwner.meals.length >= 2;
+      if (grantWater || grantMeals || !sameDay) {
+        const xpGain =
+          (grantWater ? XP_REWARDS.WATER_GOAL : 0) +
+          (grantMeals ? XP_REWARDS.TWO_MEALS_LOGGED : 0);
+        await awardSoloUpdate(xpGain, {
+          dailyXpDate: todayKey,
+          dailyWaterXpAwarded: waterAlready || grantWater,
+          dailyMealsXpAwarded: mealsAlready || grantMeals,
+          dailyRunXpAwarded: dailyRunAlready,
+        });
+      }
+    }
   };
 
   const handleSyncFromWatch = async () => {
@@ -523,15 +749,24 @@ function MainApp() {
   }) => {
     if (!user || !userDoc) return;
     const todayKey = getTodayDateKey();
-    const existing =
-      activityDays.find((d) => d.date === todayKey) ||
-      activityDays[activityDays.length - 1];
-
-    const avg = Math.round(
-      activityDays.reduce((s, d) => s + (d.steps || 0), 0) / Math.max(1, activityDays.length)
+    const realDays = activityDays.filter(
+      (d) => d.source === 'health_connect' || d.source === 'manual'
     );
+    const existing = realDays.find((d) => d.date === todayKey);
+
+    const realStepDays = realDays.filter(
+      (d) => d.source === 'health_connect' || d.steps > 0
+    );
+    const realLast7Steps = realStepDays.slice(-7);
+    const avg =
+      realLast7Steps.length >= 3
+        ? Math.round(
+            realLast7Steps.reduce((s, d) => s + (d.steps || 0), 0) / realLast7Steps.length
+          )
+        : 0;
     const stepPlan = computeDeterministicStepPlan({
       sevenDayAvgSteps: avg,
+      realDaysCount: realStepDays.length,
       age: userDoc.profile.age,
       gender: userDoc.profile.gender,
       weightKg: userDoc.profile.weightKg,
@@ -541,11 +776,15 @@ function MainApp() {
       heightCm: userDoc.profile.heightCm,
     });
 
-    const nextSteps = patch.steps ?? existing?.steps ?? todayLog.steps ?? 0;
+    const nextSteps = patch.steps ?? existing?.steps ?? (todayLog.steps > 0 ? todayLog.steps : 0);
     const nextSleepHours =
-      patch.sleepHours ?? existing?.sleepHours ?? todayLog.sleepHours ?? userDoc.profile.sleepHours;
+      patch.sleepHours ?? existing?.sleepHours ?? (todayLog.sleepHours > 0 ? todayLog.sleepHours : 0);
     const nextStages =
-      patch.sleepStages ?? existing?.sleepStages ?? buildStagesFromTotalHours(nextSleepHours);
+      patch.sleepStages ??
+      existing?.sleepStages ??
+      (nextSleepHours > 0 ? buildStagesFromTotalHours(nextSleepHours) : undefined);
+    const nextBedtime = patch.bedtime ?? existing?.bedtime;
+    const nextWakeTime = patch.wakeTime ?? existing?.wakeTime;
 
     const saved = await upsertActivityDay(user.uid, {
       date: todayKey,
@@ -556,17 +795,20 @@ function MainApp() {
       fatBurnTargetKcal: stepPlan.fatBurnTargetKcal,
       sleepHours: nextSleepHours,
       sleepQuality: getSleepQualityLabel(nextSleepHours, nextStages?.awake ?? 15),
-      bedtime: patch.bedtime ?? existing?.bedtime ?? '23:15',
-      wakeTime: patch.wakeTime ?? existing?.wakeTime ?? '06:45',
-      sleepStages: nextStages,
+      ...(nextBedtime ? { bedtime: nextBedtime } : {}),
+      ...(nextWakeTime ? { wakeTime: nextWakeTime } : {}),
+      ...(nextStages ? { sleepStages: nextStages } : {}),
       source: 'manual',
       syncedAt: new Date().toISOString(),
     });
 
     setActivityDays((prev) =>
-      [...prev.filter((d) => d.date !== todayKey), saved].sort((a, b) =>
-        a.date.localeCompare(b.date)
-      )
+      [
+        ...prev.filter(
+          (d) => (d.source === 'health_connect' || d.source === 'manual') && d.date !== todayKey
+        ),
+        saved,
+      ].sort((a, b) => a.date.localeCompare(b.date))
     );
 
     await handleUpdateLog({
@@ -619,7 +861,84 @@ function MainApp() {
   ) => {
     if (!user) return;
     const created = await addWorkoutSession(user.uid, record);
-    setWorkoutHistory((prev) => [created, ...prev]);
+    const nextHistory = [created, ...workoutHistory];
+    setWorkoutHistory(nextHistory);
+
+    const { currentStreak, longestStreak } = computeStreaksFromSessions(nextHistory);
+    const xpGain = activeIsComeback
+      ? XP_REWARDS.COMEBACK_COMPLETE
+      : activeBeginnerDayNum
+        ? XP_REWARDS.BEGINNER_DAY_COMPLETE
+        : XP_REWARDS.WORKOUT_COMPLETE;
+
+    const completedBeginnerDays = activeBeginnerDayNum
+      ? Array.from(new Set([...(soloProgress.completedBeginnerDays || []), activeBeginnerDayNum]))
+      : soloProgress.completedBeginnerDays || [];
+
+    await awardSoloUpdate(xpGain, {
+      workoutsCompleted: (soloProgress.workoutsCompleted || 0) + 1,
+      currentStreakDays: currentStreak,
+      longestStreakDays: Math.max(soloProgress.longestStreakDays || 0, longestStreak),
+      comebacksCompleted: (soloProgress.comebacksCompleted || 0) + (activeIsComeback ? 1 : 0),
+      completedBeginnerDays,
+    });
+    setActiveBeginnerDayNum(null);
+    setActiveIsComeback(false);
+  };
+
+  const handleSaveGpsRun = async (run: Omit<GpsRunRecord, 'id' | 'ownerId'>) => {
+    if (!user) return;
+    const saved = await saveGpsRun(user.uid, run);
+    setGpsRuns((prev) => [saved, ...prev]);
+
+    const todayKey = getTodayDateKey();
+    const sameDay = soloProgress.dailyXpDate === todayKey;
+    const alreadyRunXp = sameDay ? (soloProgress.dailyRunXpAwarded ?? 0) : 0;
+    const rawXp = Math.round(Math.max(0, run.distanceKm) * XP_REWARDS.GPS_RUN_PER_KM);
+    const xpGain = Math.max(0, Math.min(XP_REWARDS.GPS_RUN_DAILY_CAP - alreadyRunXp, rawXp));
+
+    await awardSoloUpdate(xpGain, {
+      totalRunKm: Number(((soloProgress.totalRunKm || 0) + Math.max(0, run.distanceKm)).toFixed(2)),
+      dailyXpDate: todayKey,
+      dailyWaterXpAwarded: sameDay ? Boolean(soloProgress.dailyWaterXpAwarded) : false,
+      dailyMealsXpAwarded: sameDay ? Boolean(soloProgress.dailyMealsXpAwarded) : false,
+      dailyRunXpAwarded: alreadyRunXp + xpGain,
+    });
+  };
+
+  const handleDeleteGpsRun = async (runId: string) => {
+    if (!user) return;
+    await deleteGpsRun(user.uid, runId);
+    setGpsRuns((prev) => prev.filter((r) => r.id !== runId));
+  };
+
+  const handleSaveCustomSplit = async (
+    split: Omit<CustomWorkoutSplit, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => {
+    if (!user) return;
+    const saved = await saveCustomSplit(user.uid, split);
+    const exists = customSplits.some((s) => s.id === saved.id);
+    const nextSplits = exists
+      ? customSplits.map((s) => (s.id === saved.id ? saved : s))
+      : [saved, ...customSplits];
+    setCustomSplits(nextSplits);
+    await awardSoloUpdate(0, {}, { customSplitsCount: nextSplits.length });
+  };
+
+  const handleDeleteCustomSplit = async (splitId: string) => {
+    if (!user) return;
+    await deleteCustomSplit(user.uid, splitId);
+    setCustomSplits((prev) => prev.filter((s) => s.id !== splitId));
+  };
+
+  const handleSelectAvatarPreset = async (preset: AvatarPresetId) => {
+    if (!user) return;
+    await awardSoloUpdate(0, { avatarPresetId: preset });
+  };
+
+  const handleChangePlanTrack = async (track: PlanTrack) => {
+    if (!user) return;
+    await awardSoloUpdate(0, { activePlanTrack: track });
   };
 
   const handleCreateCustomFood = async (food: {
@@ -651,6 +970,20 @@ function MainApp() {
     if (!user || !userDoc) return;
     setUserDoc({ ...userDoc, preferences: prefs });
     await updateUserPreferences(user.uid, prefs);
+  };
+
+  const handleSaveDefaultRestSeconds = async (seconds: number) => {
+    if (!user || !userDoc) return;
+    const currentWorkout = resolveWorkoutSettings(userDoc.preferences.workoutSettings);
+    const nextPrefs: UserPreferences = {
+      ...userDoc.preferences,
+      workoutSettings: {
+        ...currentWorkout,
+        defaultRestSeconds: Math.min(120, Math.max(10, Math.round(seconds))),
+      },
+    };
+    setUserDoc({ ...userDoc, preferences: nextPrefs });
+    await updateUserPreferences(user.uid, nextPrefs);
   };
 
   const handleSavePhoneVerification = async (phoneNumber: string) => {
@@ -685,8 +1018,32 @@ function MainApp() {
 
   const handleStartWorkout = (day: WorkoutDayPlan) => {
     setHomeOverlay('none');
+    setActiveBeginnerDayNum(null);
+    setActiveIsComeback(false);
     setActiveSessionDay(day);
     setActiveTab('workout');
+  };
+
+  const handleStartBeginnerDay = (day: WorkoutDayPlan, dayNumber: number) => {
+    setHomeOverlay('none');
+    setActiveBeginnerDayNum(dayNumber);
+    setActiveIsComeback(false);
+    setActiveSessionDay(day);
+    setActiveTab('workout');
+  };
+
+  const handleStartComebackWorkout = () => {
+    setHomeOverlay('none');
+    setActiveBeginnerDayNum(null);
+    setActiveIsComeback(true);
+    setActiveSessionDay(COMEBACK_WORKOUT_DAY);
+    setActiveTab('workout');
+  };
+
+  const handleOpenRunTracker = () => {
+    setHomeOverlay('none');
+    setActiveTab('workout');
+    setOpenRunTrackerSignal((n) => n + 1);
   };
 
   if (!splashDone || !authReady || (user && loadingUserDoc && !userDoc)) {
@@ -726,7 +1083,11 @@ function MainApp() {
     );
   }
 
-  const foodNameDisplay = userDoc.preferences.foodNameDisplay ?? 'both';
+  const foodNameDisplay = 'en' as const;
+  const effectivePlanTrack: PlanTrack = resolveActivePlanTrack(
+    soloProgress,
+    userDoc.profile.experience
+  );
 
   const navItems: Array<{ id: AppTab; label: string; icon: typeof Home }> = [
     { id: 'home', label: 'Home', icon: Home },
@@ -806,20 +1167,62 @@ function MainApp() {
             onReorderCustomWorkout={handleReorderCustomWorkout}
             onDay7Completed={() => handleDay7Status('completed')}
             onDay7Dismiss={() => handleDay7Status('dismissed')}
+            soloProgress={soloProgress}
+            activePlanTrack={effectivePlanTrack}
+            customSplits={customSplits}
+            onSaveCustomSplit={handleSaveCustomSplit}
+            onDeleteCustomSplit={handleDeleteCustomSplit}
+            onStartBeginnerDay={handleStartBeginnerDay}
+            onStartComebackWorkout={handleStartComebackWorkout}
+            onOpenRunTracker={handleOpenRunTracker}
           />
         )}
 
         {activeTab === 'workout' && (
           <WorkoutTab
+            uid={user.uid}
             plan={plan}
             planLoading={planLoading}
             planError={planError}
             history={workoutHistory}
             historyLoading={historyLoading}
             activeSessionDay={activeSessionDay}
+            userWeightKg={userDoc.profile.weightKg}
+            workoutSettings={resolveWorkoutSettings(userDoc.preferences.workoutSettings)}
             foodNameDisplay={foodNameDisplay}
-            onSelectSessionDay={setActiveSessionDay}
+            soloProgress={soloProgress}
+            activePlanTrack={effectivePlanTrack}
+            onChangePlanTrack={handleChangePlanTrack}
+            userExperience={userDoc.profile.experience}
+            gpsRuns={gpsRuns}
+            openRunTrackerSignal={openRunTrackerSignal}
+            onSaveGpsRun={handleSaveGpsRun}
+            onDeleteGpsRun={handleDeleteGpsRun}
+            onStartBeginnerDay={handleStartBeginnerDay}
+            customWorkouts={customWorkouts}
+            customWorkoutsLoading={customWorkoutsLoading}
+            onSaveCustomWorkout={handleSaveCustomWorkout}
+            onDeleteCustomWorkout={handleDeleteCustomWorkout}
+            onReorderCustomWorkout={handleReorderCustomWorkout}
+            customSplits={customSplits}
+            onSaveCustomSplit={handleSaveCustomSplit}
+            onDeleteCustomSplit={handleDeleteCustomSplit}
+            onSelectSessionDay={(day) => {
+              if (!day) {
+                setActiveBeginnerDayNum(null);
+                setActiveIsComeback(false);
+              }
+              setActiveSessionDay(day);
+            }}
             onFinishWorkout={handleFinishWorkout}
+            onSaveDefaultRestSeconds={handleSaveDefaultRestSeconds}
+            onAskCoachAboutExercise={(exerciseName) => {
+              setCoachPrefill(
+                `Explain proper form, breathing cues, and beginner modifications for ${exerciseName}.`
+              );
+              setHomeOverlay('none');
+              setActiveTab('coach');
+            }}
             onRegeneratePlan={handleRegeneratePlan}
             onEditAnswers={() => setEditingAnswers(true)}
           />
@@ -844,6 +1247,9 @@ function MainApp() {
             todayLog={todayLog}
             messages={coachMessages}
             loading={coachLoading}
+            isGuestMode={Boolean(user.isLocalBeta || user.isAnonymous)}
+            prefillPrompt={coachPrefill}
+            onConsumePrefill={() => setCoachPrefill(null)}
             onPersistMessage={handlePersistCoachMessage}
             onClearHistory={handleClearCoachHistory}
           />
@@ -852,6 +1258,8 @@ function MainApp() {
         {activeTab === 'profile' && (
           <ProfileTab
             userDoc={userDoc}
+            soloProgress={soloProgress}
+            onSelectAvatarPreset={handleSelectAvatarPreset}
             onEditAnswers={() => setEditingAnswers(true)}
             onUpdatePreferences={handleUpdatePreferences}
             onSavePhoneVerification={handleSavePhoneVerification}

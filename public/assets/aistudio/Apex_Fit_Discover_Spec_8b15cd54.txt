@@ -1,0 +1,181 @@
+# APEX FIT — Complete Discover Section & 4 Body Focus Pages Spec
+# Upload this file into Google AI Studio alongside the Master Prompt.
+# Theme Tokens: bg #000000 | surface #0F1114 | card #121417 | accent #22C55E | text #FFFFFF / #9CA3AF
+# Every workout below MUST use real exercise IDs from our 38 hosted 720x720 HD MP4s:
+#   arm-circles, jumping-jack, inchworm, push-up, pike-push-up, bench-dips,
+#   plank-shoulder-taps, burpees, mountain-climbers, bicycle-crunches, squat,
+#   lunges, glute-bridge, calf-raises, plank, high-knees, butt-kicks, wall-sit,
+#   side-plank, russian-twist, leg-raises, flutter-kicks, superman, reverse-crunch,
+#   diamond-push-up, sumo-squat, lateral-lunge, step-ups, skaters, childs-pose,
+#   cobra-stretch, chest-doorway-stretch, overhead-tricep-stretch,
+#   hamstring-stretch, quad-stretch, shoulder-stretch, hip-flexor-stretch, cat-cow
+
+================================================================================
+1. DISCOVER FEED LAYOUT (src/components/DiscoverView.tsx)
+================================================================================
+- Location: Inside WorkoutTab top switcher (`My Plan | Discover | Custom`)
+- Header: Bold "DISCOVER" on left | Search icon (live filter) & History icon
+  (recently opened Discover workouts from localStorage) on right.
+- Visuals/Images: Dark-lit athletic cover images matching each section's vibe
+  (NO white backgrounds, NO external broken URLs, NO third-party logos/watermarks).
+  Generate or bundle crisp local dark-themed cover images under `public/discover/`
+  (or cohesive gradient+image cards with dark bottom scrim `from-black/85 via-black/30 to-transparent`).
+- Strict Exclusions: 100% free & solo (NO subscriptions, NO paywalls, NO store,
+  NO mystery box, NO leaderboard, NO community feed).
+
+SECTIONS (top to bottom):
+1. Featured Hero Banner:
+   - "Chest Fat Burner HIIT" (17 min · Beginner)
+   - Subtitle: "Target chest fat and build upper-body strength with high-intensity training."
+   - Image prompt: Dark moody athletic photo of a fit man doing push-ups outdoors at dusk, emerald rim light.
+
+2. Picks for you (horizontal snapping 2-row list: rounded square thumbnail + title + duration · level):
+   - Belly Fat Burner HIIT Beginner (20 min · Beginner)
+   - Lose Fat (No Jumping!) (20 min · Intermediate)
+   - Chest Fat Burner HIIT (17 min · Beginner)
+   - Killer Core HIIT Beginner (20 min · Beginner)
+   - Ripped V-Cut Abs Sculpting (16 min · Beginner)
+   - Build Wider Shoulders (17 min · Intermediate)
+   - HIIT Intermediate (19 min · Intermediate)
+   - Fat Burning HIIT (14 min · Intermediate)
+
+3. Collection Promo Banner:
+   - "Stay active, stay in shape" · "5 workouts" (tapping opens a filtered 5-workout modal)
+   - Image prompt: Fit man & woman holding yoga mats smiling on dark slate studio backdrop.
+
+4. For beginners (horizontal rounded square cards, white title over dark bottom scrim):
+   - Only 4 Moves for Abs (11 min · Beginner)
+   - Leg Workout (No Jumping!) (13 min · Beginner)
+   - Arm Workout (No Push-Ups!) (19 min · Intermediate)
+   - Abs Workout (No Crunch!) (12 min · Beginner)
+   - Build Wider Shoulders (15 min · Beginner)
+   - Beginner Push-Up (10 min · Beginner)
+   - Beginner Core Workout (12 min · Beginner)
+
+5. Fast workout (horizontal snapping 2-row list):
+   - 6 Min Tabata (6 min · Intermediate)
+   - 3 Exercises Lose Belly Fat (9 min · Beginner)
+   - Before Workout Warm-Up (5 min · Beginner)
+   - 12 Min Classic (12 min · Beginner)
+   - 7 Min HIIT Fat Burning (8 min · Beginner)
+   - 10 Min Abs Workout (9 min · Beginner)
+
+6. Challenge (horizontal rounded square cards):
+   - Plank Challenge (21 min · Intermediate)
+   - Killer Chest Workout (29 min · Advanced)
+   - Killer Core HIIT Advanced (49 min · Advanced)
+   - Brutal Ladder HIIT (18 min · Advanced)
+   - Build Wider Shoulders (26 min · Advanced)
+   - Belly Fat Burner HIIT Advanced (29 min · Advanced)
+   - Body Calorie Burner (15 min · Intermediate)
+   - Burn 100 Calories (10 min · Beginner)
+
+7. With Equipment (full-width dark banner + solid #22C55E "Let's Go! →" button):
+   - Subtitle: "Boost your results with added resistance for faster, better gains."
+   - Image prompt: Dramatic dark gym close-up of athletic man curling a matte black dumbbell.
+   - Tapping opens equipment-tagged workouts (Easy Arm Workout with Dumbbells, Defined Arms with Dumbbells, Forearm Foundation/Builder/Mastery, Dumbbell Abs Shaper).
+
+8. Stretch (horizontal snapping 2-row cards with image + label below):
+   - Full Body Stretching (10 min · Beginner)
+   - Morning Warm-Up (6 min · Beginner)
+   - Neck & Shoulder Tension Relief (8 min · Beginner)
+   - Shoulder Tension Relief (7 min · Beginner)
+   - Sleepy Time Stretching (10 min · Beginner)
+   - Knee-Friendly Mobility (8 min · Beginner)
+
+9. Body focus (2x2 grid of dark #121417 rounded-2xl cards with crisp white/#22C55E muscle icons):
+   - Chest
+   - Arm & Shoulder
+   - Butt & Leg
+   - Six pack
+   (Tapping opens the dedicated Body Focus detail page with hero header banner + back arrow + vertical workout list!)
+
+================================================================================
+2. FOUR DEDICATED BODY FOCUS SUB-PAGES (src/components/BodyFocusView.tsx)
+================================================================================
+
+--- PAGE A: CHEST ---
+Banner title: "CHEST"
+Subtitle: "Target chest fat and build strong, defined pecs with focused bodyweight training."
+Workouts:
+1. Killer Chest Workout — 29 mins · Advanced
+2. Chest Fat Burner HIIT — 17 mins · Beginner
+3. Chest Fat Burner HIIT — 18 mins · Intermediate
+4. Chest Fat Burner HIIT — 22 mins · Advanced
+5. Quick Bigger Chest Building — 11 mins · Intermediate
+6. Beginner Chest Workout — 7 mins · Beginner
+7. Killer Chest Routine — 9 mins · Intermediate
+(Map using: push-up, diamond-push-up, pike-push-up, bench-dips, plank-shoulder-taps, burpees, jumping-jack, chest-doorway-stretch, shoulder-stretch)
+
+--- PAGE B: ARM & SHOULDER ---
+Banner title: "ARM & SHOULDER"
+Subtitle: "Get stronger arms and wider shoulders with targeted workouts. Suitable for all fitness levels."
+Workouts:
+1. Arm Workout (No Push-Ups!) — 19 mins · Intermediate
+2. 10 Min Shredded Arms — 11 mins · Beginner
+3. Forearm Foundation — 20 mins · Beginner (equipment)
+4. Forearm Builder — 24 mins · Intermediate (equipment)
+5. Forearm Mastery — 26 mins · Advanced (equipment)
+6. Build Wider Shoulders — 15 mins · Beginner
+7. Build Wider Shoulders — 17 mins · Intermediate
+8. Build Wider Shoulders — 26 mins · Advanced
+9. Easy Arm Workout with Dumbbells — 17 mins · Beginner (equipment)
+10. Defined Arms with Dumbbells — 21 mins · Intermediate (equipment)
+11. Build Strong Triceps — 7 mins · Beginner
+12. Beginner Arm Routine — 8 mins · Beginner
+13. Arm Building Circuit — 21 mins · Intermediate
+14. 7 Min Strong Arms — 7 mins · Beginner
+15. Sculpted Arms Workout — 9 mins · Intermediate
+(Map using: arm-circles, pike-push-up, bench-dips, diamond-push-up, push-up, plank-shoulder-taps, plank, side-plank, overhead-tricep-stretch, shoulder-stretch, inchworm)
+
+--- PAGE C: BUTT & LEG ---
+Banner title: "BUTT & LEG"
+Subtitle: "The best workouts for a stronger lower body. Gain muscle mass and increase strength."
+Workouts:
+1. Lower Body Strength — 22 mins · Intermediate
+2. Leg Workout (No Jumping!) — 13 mins · Beginner
+3. Intense Leg Power Challenge — 21 mins · Intermediate
+4. Butt Blaster Challenge — 21 mins · Intermediate
+5. 10 Min Butt Workout — 10 mins · Beginner
+6. Shred Your Quads — 19 mins · Intermediate
+7. Intense Leg Transformation — 31 mins · Advanced
+8. 10 Min Leg Workout — 10 mins · Beginner
+9. Butt Lift & Rounder Booty — 9 mins · Beginner
+10. Rounder Booty Shaping — 20 mins · Intermediate
+11. Strong Legs Routine — 13 mins · Beginner
+12. Shape and Tighten Butt — 14 mins · Beginner
+13. Bubble Butt Workout — 12 mins · Intermediate
+14. Booty Shaping & Butt Lifting — 30 mins · Advanced
+15. Bigger Strong Quads Leg Workout — 11 mins · Beginner
+(Map using: squat, sumo-squat, lunges, lateral-lunge, glute-bridge, calf-raises, wall-sit, step-ups, skaters, high-knees, butt-kicks, quad-stretch, hamstring-stretch, hip-flexor-stretch)
+
+--- PAGE D: SIX PACK ---
+Banner title: "SIX PACK"
+Subtitle: "Combine abs workouts with HIIT to burn excess fat and build strong, defined abs."
+Workouts:
+1. Belly Fat Burner HIIT Beginner — 20 mins · Beginner
+2. Ripped V-Cut Abs Sculpting — 16 mins · Beginner
+3. Only 4 Moves for Abs — 11 mins · Beginner
+4. Belly Fat Burner HIIT Intermediate — 26 mins · Intermediate
+5. Belly Fat Burner HIIT Advanced — 29 mins · Advanced
+6. Ripped V-Cut Abs Sculpting — 22 mins · Intermediate
+7. Ripped V-Cut Abs Sculpting — 27 mins · Advanced
+8. Beginner Abs Shred — 17 mins · Beginner
+9. Dumbbell Abs Shaper — 22 mins · Intermediate (equipment)
+10. 10 Min Abs Workout — 9 mins · Beginner
+11. Plank Challenge — 21 mins · Intermediate
+12. Killer Core HIIT Beginner — 20 mins · Beginner
+13. Killer Core HIIT Intermediate — 33 mins · Intermediate
+14. Killer Core HIIT Advanced — 49 mins · Advanced
+(Map using: plank, side-plank, bicycle-crunches, russian-twist, leg-raises, flutter-kicks, reverse-crunch, mountain-climbers, plank-shoulder-taps, superman, burpees, high-knees, cobra-stretch, childs-pose, cat-cow)
+
+================================================================================
+3. INTERACTION & WIRING
+================================================================================
+- Tapping ANY workout row/card opens a dark workout preview sheet showing:
+  - Cover banner + Title + Duration + Level + Equipment badge (if applicable)
+  - Warm Up / Training / Cool Down exercise rows (using our 720x720 HD MP4 thumbnails via ExerciseGif.tsx)
+  - Solid #22C55E "Start Workout" button (runs through existing workout timer/TTS player & awards XP!)
+  - Tapping ANY exercise row inside opens our unified `ExerciseDetailModal` (`Video` | `Muscle` | `How to do` YouTube tab).
+- Save recently opened Discover workouts in localStorage so the History (clock) icon works.
+- Search icon filters across ALL Discover & Body Focus workouts live.

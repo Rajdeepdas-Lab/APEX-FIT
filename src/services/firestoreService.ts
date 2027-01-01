@@ -79,6 +79,48 @@ function updateStoredUserDoc(uid: string, patch: Partial<UserDocument>): void {
   });
 }
 
+export const PENDING_SYNC_EVENT = 'apexfit:pending-sync';
+const PENDING_SYNC_KEY = 'apexfit_pending_sync_count_v1';
+
+export function getPendingLocalSyncCount(): number {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const n = Number(window.localStorage.getItem(PENDING_SYNC_KEY) || '0');
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 0;
+}
+
+function emitPendingSync(count: number): void {
+  try {
+    if (typeof window !== 'undefined') {
+      if (window.localStorage) {
+        if (count > 0) {
+          window.localStorage.setItem(PENDING_SYNC_KEY, String(count));
+        } else {
+          window.localStorage.removeItem(PENDING_SYNC_KEY);
+        }
+      }
+      window.dispatchEvent(new CustomEvent(PENDING_SYNC_EVENT, { detail: { count } }));
+    }
+  } catch {
+    // Ignore event/storage errors
+  }
+}
+
+export function markPendingLocalSync(): void {
+  emitPendingSync(getPendingLocalSyncCount() + 1);
+}
+
+export function clearPendingLocalSync(): void {
+  if (getPendingLocalSyncCount() > 0) {
+    emitPendingSync(0);
+  }
+}
+
 function isOfflineOrUnavailableError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const code = 'code' in error ? String((error as { code: unknown }).code) : '';
@@ -88,7 +130,9 @@ function isOfflineOrUnavailableError(error: unknown): boolean {
   }
   return (
     code.includes('unavailable') ||
+    code.includes('deadline-exceeded') ||
     msg.includes('client is offline') ||
+    msg.includes('could not reach cloud firestore backend') ||
     msg.includes('failed to get document because the client is offline') ||
     msg.includes('network')
   );
@@ -149,7 +193,7 @@ export async function saveUserOnboarding(
     heightUnit: 'cm',
     workoutReminders: true,
     waterReminders: true,
-    foodNameDisplay: 'both',
+    foodNameDisplay: 'en',
   };
 
   if (isGuestSessionUid(uid)) {
@@ -229,7 +273,10 @@ export async function updateUserPreferences(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    if (isOfflineOrUnavailableError(error)) return;
+    if (isOfflineOrUnavailableError(error)) {
+      markPendingLocalSync();
+      return;
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -266,7 +313,10 @@ export async function saveReminderSettings(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    if (isOfflineOrUnavailableError(error)) return;
+    if (isOfflineOrUnavailableError(error)) {
+      markPendingLocalSync();
+      return;
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -281,7 +331,10 @@ export async function markPermissionsPrompted(uid: string): Promise<void> {
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    if (isOfflineOrUnavailableError(error)) return;
+    if (isOfflineOrUnavailableError(error)) {
+      markPendingLocalSync();
+      return;
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -497,7 +550,10 @@ export async function upsertDailyLog(
       });
     }
   } catch (error) {
-    if (isOfflineOrUnavailableError(error)) return;
+    if (isOfflineOrUnavailableError(error)) {
+      markPendingLocalSync();
+      return;
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -788,7 +844,9 @@ export async function getRecentActivityDays(
   const path = `users/${uid}/activity`;
   const cacheKey = `${ACTIVITY_CACHE_KEY}_${uid}`;
   if (isGuestSessionUid(uid)) {
-    return (readOfflineJson<ActivityDayRecord[]>(cacheKey) ?? []).slice(-maxDays);
+    return (readOfflineJson<ActivityDayRecord[]>(cacheKey) ?? [])
+      .filter((r) => r.source !== 'sample')
+      .slice(-maxDays);
   }
   try {
     const q = query(
@@ -799,13 +857,16 @@ export async function getRecentActivityDays(
     const snap = await getDocs(q);
     const rows = snap.docs
       .map((d) => d.data() as ActivityDayRecord)
+      .filter((r) => r.source !== 'sample')
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(-maxDays);
     writeOfflineJson(cacheKey, rows);
     return rows;
   } catch (error) {
     if (isOfflineOrUnavailableError(error)) {
-      return readOfflineJson<ActivityDayRecord[]>(cacheKey) ?? [];
+      return (readOfflineJson<ActivityDayRecord[]>(cacheKey) ?? []).filter(
+        (r) => r.source !== 'sample'
+      );
     }
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -815,6 +876,9 @@ export async function upsertActivityDay(
   uid: string,
   record: Omit<ActivityDayRecord, 'ownerId' | 'updatedAt'>
 ): Promise<ActivityDayRecord> {
+  if (record.source === 'sample') {
+    throw new Error('Sample activity data cannot be saved.');
+  }
   const path = `users/${uid}/activity/${record.date}`;
   const ref = doc(db, 'users', uid, 'activity', record.date);
   const cleanPayload: Omit<ActivityDayRecord, 'updatedAt'> = {
@@ -1011,7 +1075,10 @@ export async function updateDay7CheckInStatus(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    if (isOfflineOrUnavailableError(error)) return;
+    if (isOfflineOrUnavailableError(error)) {
+      markPendingLocalSync();
+      return;
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -1032,16 +1099,34 @@ export async function deleteAllUserDataAndAccount(
       'workoutSessions',
       'customFoods',
       'coachMessages',
+      'gpsRuns',
+      'customSplits',
+      'soloProgress',
     ];
+
+    const BATCH_SIZE = 150;
+    const MAX_BATCHES = 100;
+    const failedCollections: string[] = [];
 
     for (const sub of subcollections) {
       try {
-        const q = query(collection(db, 'users', uid, sub), limit(150));
-        const snap = await getDocs(q);
-        await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, 'users', uid, sub, d.id))));
-      } catch {
-        // Continue wiping remaining data even if one subcollection is empty
+        for (let batch = 0; batch < MAX_BATCHES; batch++) {
+          const q = query(collection(db, 'users', uid, sub), limit(BATCH_SIZE));
+          const snap = await getDocs(q);
+          if (snap.empty) break;
+          await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, 'users', uid, sub, d.id))));
+          if (snap.size < BATCH_SIZE) break;
+        }
+      } catch (err) {
+        console.error(`Failed deleting subcollection ${sub}:`, err);
+        failedCollections.push(sub);
       }
+    }
+
+    if (failedCollections.length > 0) {
+      throw new Error(
+        `Could not completely delete your cloud data (${failedCollections.join(', ')}). Please check your connection and try again.`
+      );
     }
 
     await deleteDoc(doc(db, 'users', uid));

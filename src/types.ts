@@ -34,12 +34,32 @@ export interface UserProfileAnswers {
   preferredWorkoutTime: WorkoutTimePref;
 }
 
+export type WorkoutVoiceSpeed = 'slow' | 'normal' | 'fast';
+export type WorkoutVoiceLanguage = 'en-IN' | 'bn-IN';
+export type WorkoutVoiceStyle = 'motivational' | 'gentle' | 'normal' | 'energetic';
+export type WorkoutVoiceGender = 'male' | 'female' | 'auto';
+export type WorkoutCueAmount = 'full' | 'fewer' | 'off';
+
+export interface WorkoutSettings {
+  defaultRestSeconds: number;
+  autoEndSet: boolean;
+  autoStartNextSet: boolean;
+  voiceEnabled: boolean;
+  voiceCueAmount: WorkoutCueAmount;
+  voiceStyle: WorkoutVoiceStyle;
+  voiceSpeed: WorkoutVoiceSpeed;
+  voiceGender?: WorkoutVoiceGender;
+  voiceLanguage: WorkoutVoiceLanguage;
+  preferredVoiceURI?: string;
+}
+
 export interface UserPreferences {
   weightUnit: 'kg' | 'lb';
   heightUnit: 'cm' | 'ft';
   workoutReminders: boolean;
   waterReminders: boolean;
   foodNameDisplay?: FoodNameDisplayMode;
+  workoutSettings?: WorkoutSettings;
 }
 
 export interface CalculatedTargets {
@@ -115,6 +135,8 @@ export interface UserDocument {
   updatedAt?: unknown;
 }
 
+export type PlanExerciseSection = 'warmup' | 'training' | 'cooldown';
+
 export interface PlanExercise {
   id?: string;
   name: string;
@@ -122,6 +144,7 @@ export interface PlanExercise {
   reps: string;
   restSeconds: number;
   formTip: string;
+  section?: PlanExerciseSection;
 }
 
 export interface WorkoutDayPlan {

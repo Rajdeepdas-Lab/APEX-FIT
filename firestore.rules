@@ -600,6 +600,58 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(messageId) && isVerifiedOwner(userId);
       }
+
+      // /users/{userId}/gpsRuns/{runId} (strictly owner-only private outdoor routes)
+      match /gpsRuns/{runId} {
+        allow get, list: if isValidId(userId) && isOwner(userId) && parentUserExists(userId);
+        allow create, update: if isValidId(userId)
+          && isValidId(runId)
+          && isVerifiedOwner(userId)
+          && parentUserExists(userId)
+          && incoming().ownerId == userId
+          && incoming().distanceKm is number
+          && incoming().distanceKm >= 0
+          && incoming().distanceKm <= 500
+          && incoming().durationSec is number
+          && incoming().durationSec >= 0
+          && incoming().durationSec <= 86400
+          && incoming().route is list
+          && incoming().route.size() <= 300;
+        allow delete: if isValidId(userId) && isValidId(runId) && isVerifiedOwner(userId);
+      }
+
+      // /users/{userId}/customSplits/{splitId} (strictly owner-only named workout splits)
+      match /customSplits/{splitId} {
+        allow get, list: if isValidId(userId) && isOwner(userId) && parentUserExists(userId);
+        allow create, update: if isValidId(userId)
+          && isValidId(splitId)
+          && isVerifiedOwner(userId)
+          && parentUserExists(userId)
+          && incoming().ownerId == userId
+          && incoming().name is string
+          && incoming().name.size() >= 1
+          && incoming().name.size() <= 60
+          && incoming().weekdays is list
+          && incoming().weekdays.size() <= 7
+          && incoming().exercises is list
+          && incoming().exercises.size() <= 20;
+        allow delete: if isValidId(userId) && isValidId(splitId) && isVerifiedOwner(userId);
+      }
+
+      // /users/{userId}/soloProgress/{docId} (strictly owner-only private XP, streaks & badges)
+      match /soloProgress/{docId} {
+        allow get, list: if isValidId(userId) && isOwner(userId) && parentUserExists(userId);
+        allow create, update: if isValidId(userId)
+          && isValidId(docId)
+          && isVerifiedOwner(userId)
+          && parentUserExists(userId)
+          && incoming().xpTotal is number
+          && incoming().xpTotal >= 0
+          && incoming().level is number
+          && incoming().level >= 1
+          && incoming().level <= 10;
+        allow delete: if isValidId(userId) && isValidId(docId) && isVerifiedOwner(userId);
+      }
     }
   }
 }

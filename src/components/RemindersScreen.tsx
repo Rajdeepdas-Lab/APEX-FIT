@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   AlarmClock,
@@ -8,9 +8,23 @@ import {
   Dumbbell,
   MessageSquare,
   Scale,
+  Trash2,
+  Upload,
   Utensils,
+  Volume2,
 } from 'lucide-react';
 import { PermissionKey, PermissionStatusState, ReminderSettings, UserDocument } from '../types';
+import { AlarmToneId } from '../types/muscleDrive';
+import {
+  deleteCustomAlarmAudio,
+  loadCustomAlarmAudio,
+  saveCustomAlarmAudio,
+} from '../utils/localVault';
+import {
+  getSavedAlarmTone,
+  playAlarmTone,
+  setSavedAlarmTone,
+} from '../utils/soloHelpers';
 import {
   checkSinglePermission,
   isPermissionDeferred,
@@ -56,8 +70,64 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
   const [exactDeferred, setExactDeferred] = useState(() => isPermissionDeferred('exact_alarms'));
   const [promptQueue, setPromptQueue] = useState<PermissionKey[]>([]);
   const [savedLabel, setSavedLabel] = useState<string | null>(null);
+  const [alarmTone, setAlarmTone] = useState<AlarmToneId>(() => getSavedAlarmTone(userDoc.uid));
+  const [customAudioName, setCustomAudioName] = useState<string | null>(null);
+  const [audioMsg, setAudioMsg] = useState<string | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
 
   const isAndroid = Capacitor.getPlatform() === 'android';
+
+  useEffect(() => {
+    let active = true;
+    loadCustomAlarmAudio(userDoc.uid).then((saved) => {
+      if (active && saved?.name) {
+        setCustomAudioName(saved.name);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [userDoc.uid]);
+
+  const handleSelectTone = async (tone: AlarmToneId) => {
+    setAlarmTone(tone);
+    setSavedAlarmTone(userDoc.uid, tone);
+    setAudioMsg(null);
+    await playAlarmTone(tone, userDoc.uid);
+  };
+
+  const handleUploadCustomAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('audio/')) {
+      setAudioMsg('Please choose an audio file (MP3, WAV, M4A, or OGG).');
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setAudioMsg('Audio file must be under 4 MB for local device storage.');
+      return;
+    }
+    try {
+      const saved = await saveCustomAlarmAudio(userDoc.uid, file);
+      setCustomAudioName(saved.name);
+      setAlarmTone('custom');
+      setSavedAlarmTone(userDoc.uid, 'custom');
+      setAudioMsg('Custom alarm tone saved on this device.');
+    } catch (err) {
+      setAudioMsg(err instanceof Error ? err.message : 'Could not save audio file locally.');
+    }
+  };
+
+  const handleRemoveCustomAudio = async () => {
+    await deleteCustomAlarmAudio(userDoc.uid);
+    setCustomAudioName(null);
+    if (alarmTone === 'custom') {
+      setAlarmTone('chime');
+      setSavedAlarmTone(userDoc.uid, 'chime');
+    }
+    setAudioMsg('Custom tone removed.');
+  };
 
   useEffect(() => {
     const loadPerms = async () => {
@@ -486,6 +556,108 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
           </button>
         </div>
       )}
+
+      {/* Alarm Tone & Sound */}
+      <div className="rounded-[20px] bg-[#0D0D0D] border border-[#222222] p-4 space-y-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-[#22C55E]/15 text-[#22C55E] flex items-center justify-center">
+              <Volume2 className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-white">Alarm tone</h2>
+              <p className="text-xs text-[#A1A1AA]">Built-in chime or your own local audio clip</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => playAlarmTone(alarmTone, userDoc.uid)}
+            className="min-h-[38px] px-3 rounded-xl bg-[#161616] border border-[#222222] text-xs font-semibold text-[#22C55E] flex items-center gap-1.5 active:scale-95"
+          >
+            <Volume2 className="w-3.5 h-3.5" />
+            <span>Preview</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          {([
+            { id: 'beep', label: 'Beep' },
+            { id: 'chime', label: 'Chime' },
+            { id: 'pulse', label: 'Pulse' },
+          ] as Array<{ id: AlarmToneId; label: string }>).map((opt) => {
+            const active = alarmTone === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleSelectTone(opt.id)}
+                className={`min-h-[42px] rounded-xl text-xs font-semibold border transition-colors ${
+                  active
+                    ? 'bg-[#22C55E] border-[#22C55E] text-black'
+                    : 'bg-[#161616] border-[#222222] text-[#A1A1AA]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="rounded-xl bg-[#161616] border border-[#222222] p-3 flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-white truncate">
+              {customAudioName ? customAudioName : 'Custom audio (optional)'}
+            </div>
+            <div className="text-[11px] text-[#A1A1AA]">
+              Stored privately on this device (max 4 MB)
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <input
+              ref={audioInputRef}
+              type="file"
+              accept="audio/*"
+              onChange={handleUploadCustomAudio}
+              className="hidden"
+            />
+            {customAudioName && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleSelectTone('custom')}
+                  className={`min-h-[36px] px-2.5 rounded-lg text-[11px] font-semibold border ${
+                    alarmTone === 'custom'
+                      ? 'bg-[#22C55E] border-[#22C55E] text-black'
+                      : 'bg-[#0D0D0D] border-[#222222] text-white'
+                  }`}
+                >
+                  Use
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRemoveCustomAudio}
+                  aria-label="Remove custom alarm tone"
+                  className="min-h-[36px] min-w-[36px] rounded-lg bg-[#0D0D0D] border border-[#222222] text-[#A1A1AA] hover:text-red-400 flex items-center justify-center"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => audioInputRef.current?.click()}
+              className="min-h-[36px] px-2.5 rounded-lg bg-[#0D0D0D] border border-[#222222] text-[11px] font-semibold text-[#22C55E] flex items-center gap-1"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>{customAudioName ? 'Change' : 'Upload'}</span>
+            </button>
+          </div>
+        </div>
+
+        {audioMsg && (
+          <p className="text-[11px] text-[#22C55E] leading-relaxed">{audioMsg}</p>
+        )}
+      </div>
 
       {isAndroid && (
         <div className="rounded-[20px] bg-[#0D0D0D] border border-[#222222] p-4 flex items-start gap-2.5 text-xs text-[#A1A1AA]">

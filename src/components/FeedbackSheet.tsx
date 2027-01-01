@@ -15,8 +15,12 @@ import { Capacitor } from '@capacitor/core';
 import { FeedbackType } from '../types';
 import { submitBetaFeedback } from '../services/firestoreService';
 
+const RAW_FEEDBACK_FORM_URL = String(import.meta.env.VITE_FEEDBACK_FORM_URL || '').trim();
 export const FEEDBACK_FORM_URL =
-  'https://docs.google.com/forms/d/e/1FAIpQLSf_APEXFIT_BETA_FEEDBACK/viewform';
+  RAW_FEEDBACK_FORM_URL.startsWith('https://') &&
+  !RAW_FEEDBACK_FORM_URL.includes('1FAIpQLSf_APEXFIT_BETA_FEEDBACK')
+    ? RAW_FEEDBACK_FORM_URL
+    : '';
 
 const APP_VERSION = '1.2.0-beta';
 
@@ -396,15 +400,26 @@ export const FeedbackSheet: React.FC<FeedbackSheetProps> = ({
                 <span>{copied ? 'Copied for WhatsApp' : 'Copy feedback summary'}</span>
               </button>
 
-              <a
-                href={FEEDBACK_FORM_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-[44px] rounded-xl bg-[#161616] border border-[#222222] text-xs font-semibold text-white flex items-center justify-center gap-1.5"
-              >
-                <ExternalLink className="w-3.5 h-3.5 text-[#22C55E]" />
-                <span>Open feedback form</span>
-              </a>
+              {FEEDBACK_FORM_URL ? (
+                <a
+                  href={FEEDBACK_FORM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[44px] rounded-xl bg-[#161616] border border-[#222222] text-xs font-semibold text-white flex items-center justify-center gap-1.5"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#22C55E]" />
+                  <span>Open feedback form</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="min-h-[44px] rounded-xl bg-[#161616] border border-[#222222] text-xs font-semibold text-[#A1A1AA] flex items-center justify-center gap-1.5 opacity-60 cursor-not-allowed"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                  <span>Form coming soon</span>
+                </button>
+              )}
             </div>
           </form>
         )}

@@ -125,6 +125,19 @@ export function formatAuthError(error: unknown): AuthUiError {
         error instanceof Error && error.message
           ? error.message
           : 'Could not complete sign-in. Please try again.';
+      const lower = rawMsg.toLowerCase();
+      if (
+        lower.includes('could not reach cloud firestore backend') ||
+        lower.includes('client is offline') ||
+        lower.includes('unavailable')
+      ) {
+        return {
+          code: 'firestore/unavailable',
+          title: 'Cloud sync temporarily offline',
+          message:
+            'Could not reach Cloud Firestore right now. Check your internet connection and retry, or continue in offline Guest mode below.',
+        };
+      }
       return {
         code,
         title: 'Sign-in could not complete',

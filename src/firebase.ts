@@ -22,6 +22,9 @@ try {
         tabManager: persistentMultipleTabManager(),
       }),
       experimentalForceLongPolling: true,
+      experimentalLongPollingOptions: {
+        timeoutSeconds: 20,
+      },
     },
     firebaseConfig.firestoreDatabaseId
   );
@@ -31,6 +34,9 @@ try {
     {
       localCache: memoryLocalCache(),
       experimentalForceLongPolling: true,
+      experimentalLongPollingOptions: {
+        timeoutSeconds: 20,
+      },
     },
     firebaseConfig.firestoreDatabaseId
   );
@@ -45,29 +51,31 @@ export const googleProvider = new GoogleAuthProvider();
 // so Google Sign-In works without `auth/unauthorized-domain`.
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+function isFirestoreUnreachableError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const msg = error.message.toLowerCase();
+  return (
+    msg.includes('the client is offline') ||
+    msg.includes('could not reach cloud firestore backend') ||
+    msg.includes('unavailable')
+  );
+}
+
 export async function testFirestoreConnection(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      // Retry once briefly in case transport was still initializing
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-      try {
-        await getDocFromServer(doc(db, 'test', 'connection'));
-        return true;
-      } catch (retryError) {
-        if (retryError instanceof Error && retryError.message.includes('the client is offline')) {
-          console.warn('Firestore operating in offline/cached mode.');
-          return false;
-        }
-      }
+    if (isFirestoreUnreachableError(error)) {
+      return false;
     }
+    // Permission denied means the Firestore backend responded normally.
     return true;
   }
 }
-
-testFirestoreConnection();
 
 export enum OperationType {
   CREATE = 'create',

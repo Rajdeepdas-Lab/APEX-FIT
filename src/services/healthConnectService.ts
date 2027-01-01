@@ -74,10 +74,13 @@ export interface StepPlanCalculation {
   fatBurnTargetKcal: number;
   sevenDayAvgSteps: number;
   targetDistanceKm: number;
+  isStarterGoal: boolean;
+  realDaysCount: number;
 }
 
 export function computeDeterministicStepPlan(params: {
   sevenDayAvgSteps: number;
+  realDaysCount?: number;
   age: number;
   gender: Gender;
   weightKg: number;
@@ -93,7 +96,10 @@ export function computeDeterministicStepPlan(params: {
     very_active: 9500,
   };
 
-  const avg = Math.max(0, Math.round(params.sevenDayAvgSteps || 0));
+  const realDaysCount = Math.max(0, Math.round(params.realDaysCount ?? 0));
+  const isStarterGoal = realDaysCount < 3;
+  // Never use <3 days or sample data to adjust goals; fall back to profile baseline until 3 real days exist.
+  const avg = !isStarterGoal ? Math.max(0, Math.round(params.sevenDayAvgSteps || 0)) : 0;
   const startBase = avg > 0 ? avg : baselineByActivity[params.activityLevel] ?? 6000;
 
   let weeklyBump = 800;
@@ -128,6 +134,8 @@ export function computeDeterministicStepPlan(params: {
     fatBurnTargetKcal,
     sevenDayAvgSteps: avg,
     targetDistanceKm: calculateStepDistanceKm(dailyStepGoal, params.heightCm),
+    isStarterGoal,
+    realDaysCount,
   };
 }
 
@@ -238,8 +246,8 @@ export async function checkHealthConnectAvailability(): Promise<HealthConnectAva
       hasPermission: false,
       reason:
         platform === 'ios'
-          ? 'Health Connect is Android-only. On iPhone or browser preview, sample watch data is labeled clearly and you can log steps & sleep manually.'
-          : 'Running in browser preview. Sample watch data is shown below; Android APK connects directly to Google Health Connect.',
+          ? 'Health Connect is Android-only. On iPhone or browser preview, you can log steps & sleep manually or preview with sample data.'
+          : 'Running in browser preview. Android APK connects directly to Google Health Connect, or you can log steps & sleep manually.',
     };
   }
 
@@ -456,14 +464,34 @@ export function formatMinutesAsHourMin(minutes: number): string {
 }
 
 export function formatRelativeSyncTime(iso?: string): string {
-  if (!iso) return 'not synced yet';
+  if (!iso) return '0 min ago';
   const diffMs = Math.max(0, Date.now() - new Date(iso).getTime());
   const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'just now';
-  if (mins === 1) return '1 min ago';
   if (mins < 60) return `${mins} min ago`;
   const hrs = Math.floor(mins / 60);
-  return hrs === 1 ? '1 hr ago' : `${hrs} hrs ago`;
+  return `${hrs * 60} min ago`;
+}
+
+export function getHealthConnectStatusLine(
+  status: HealthConnectAvailability,
+  lastSyncedAt?: string
+): { text: string; tone: 'connected' | 'warning' | 'muted' } {
+  if (status.available && status.hasPermission) {
+    return {
+      text: `Connected to Health Connect - last synced ${formatRelativeSyncTime(lastSyncedAt)}`,
+      tone: 'connected',
+    };
+  }
+  if (status.available && !status.hasPermission) {
+    return {
+      text: 'Permission needed',
+      tone: 'warning',
+    };
+  }
+  return {
+    text: 'Not connected',
+    tone: 'muted',
+  };
 }
 
 export function calculateBedWakeDurationHours(bedtime: string, wakeTime: string): number {

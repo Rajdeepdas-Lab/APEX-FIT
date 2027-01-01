@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Barcode,
   Camera,
+  MapPin,
   Minus,
   Plus,
   Search,
@@ -27,6 +29,8 @@ import {
 } from '../types';
 import { ProgressRing } from './ProgressRing';
 import { FoodScannerModal } from './FoodScannerModal';
+import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { FoodAroundYouModal } from './FoodAroundYouModal';
 
 interface FoodTabProps {
   todayLog: DailyLog;
@@ -56,7 +60,7 @@ export const FoodTab: React.FC<FoodTabProps> = ({
   targets,
   customFoods,
   loading,
-  foodNameDisplay = 'both',
+  foodNameDisplay = 'en',
   onUpdateLog,
   onCreateCustomFood,
 }) => {
@@ -69,6 +73,8 @@ export const FoodTab: React.FC<FoodTabProps> = ({
   const [servings, setServings] = useState<number>(1);
   const [logMealTarget, setLogMealTarget] = useState<MealType>('lunch');
   const [showScanner, setShowScanner] = useState(false);
+  const [showBarcode, setShowBarcode] = useState(false);
+  const [showFoodAround, setShowFoodAround] = useState(false);
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [customForm, setCustomForm] = useState({
     name: '',
@@ -95,12 +101,44 @@ export const FoodTab: React.FC<FoodTabProps> = ({
   const filteredFoods = useMemo(() => {
     const q = search.trim();
     return allFoods.filter((food) => {
-      const chipMatch =
-        selectedChip === 'All'
-          ? true
-          : food.isCustom
-            ? false
-            : matchesFoodChip(food, selectedChip);
+      let chipMatch = true;
+      if (selectedChip !== 'All') {
+        if (matchesFoodChip(food, selectedChip)) {
+          chipMatch = true;
+        } else if (food.isCustom) {
+          const text = `${food.englishName} ${food.category}`.toLowerCase();
+          switch (selectedChip) {
+            case 'Staples':
+              chipMatch = /\b(rice|roti|ruti|chapati|oats|bread|paratha|poha|chire|muri|khichuri|noodle|pasta|dosa|idli|upma)\b/.test(text);
+              break;
+            case 'Dal':
+              chipMatch = /\b(dal|lentil|chana|rajma|beans|sprout|chola|moong|masoor|toor|urad|soya)\b/.test(text);
+              break;
+            case 'Fish':
+              chipMatch = /\b(fish|rui|katla|hilsa|ilish|prawn|shrimp|bhetki|tuna|salmon|mach|macher)\b/.test(text);
+              break;
+            case 'Meat and eggs':
+              chipMatch = /\b(egg|dim|chicken|mutton|beef|pork|turkey|meat|omelette|kebab|tikka|protein)\b/.test(text);
+              break;
+            case 'Vegetables':
+              chipMatch = /\b(veg|salad|sabji|spinach|palak|paneer|tofu|potato|aloo|brinjal|begun|gourd|cabbage|broccoli|bharta|curry)\b/.test(text);
+              break;
+            case 'Snacks':
+              chipMatch = /\b(snack|bar|nuts|almond|peanut|biscuit|chip|roll|momo|samosa|singara|sandwich|toast|chop)\b/.test(text);
+              break;
+            case 'Sweets':
+              chipMatch = /\b(sweet|dessert|cake|chocolate|cookie|payesh|kheer|mishti|rosogolla|sandesh|halwa|laddu|ice cream)\b/.test(text);
+              break;
+            case 'Drinks':
+              chipMatch = /\b(drink|shake|smoothie|tea|chai|coffee|juice|lassi|milk|whey|water|buttermilk|ghol)\b/.test(text);
+              break;
+            default:
+              chipMatch = true;
+          }
+        } else {
+          chipMatch = false;
+        }
+      }
       if (!chipMatch) return false;
       if (!q) return true;
       return matchesFoodSearch(food, q);
@@ -120,7 +158,7 @@ export const FoodTab: React.FC<FoodTabProps> = ({
       mealType: logMealTarget,
       foodId: detailFood.id,
       name: detailFood.englishName,
-      bengaliName: detailFood.bengaliName,
+      bengaliName: '',
       servings,
       servingSize: Math.round(detailFood.servingSize * servings),
       servingUnit: detailFood.servingUnit,
@@ -212,6 +250,22 @@ export const FoodTab: React.FC<FoodTabProps> = ({
         >
           <PlusCircle className="w-4 h-4 text-[#22C55E]" />
           <span>Add Custom Food</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowBarcode(true)}
+          className="min-h-[44px] rounded-2xl bg-[#0D0D0D] border border-[#222222] text-white font-semibold text-xs flex items-center justify-center gap-2 active:scale-[0.98]"
+        >
+          <Barcode className="w-4 h-4 text-[#22C55E]" />
+          <span>Scan Barcode</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowFoodAround(true)}
+          className="min-h-[44px] rounded-2xl bg-[#0D0D0D] border border-[#222222] text-white font-semibold text-xs flex items-center justify-center gap-2 active:scale-[0.98]"
+        >
+          <MapPin className="w-4 h-4 text-[#22C55E]" />
+          <span>Food Around You</span>
         </button>
       </div>
 
@@ -374,7 +428,7 @@ export const FoodTab: React.FC<FoodTabProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search Bengali or English (e.g. ভাত, Rui, Shukto)..."
+            placeholder="Search foods in English (e.g. Rice, Rui, Shukto)..."
             className="w-full min-h-[48px] rounded-2xl bg-[#0D0D0D] border border-[#222222] pl-11 pr-10 text-sm text-white placeholder-[#A1A1AA]/70 focus:outline-none focus:border-[#22C55E]"
           />
           {search && (
@@ -681,6 +735,22 @@ export const FoodTab: React.FC<FoodTabProps> = ({
             });
           }}
         />
+      )}
+
+      {/* Barcode Scanner Modal */}
+      {showBarcode && (
+        <BarcodeScannerModal
+          onClose={() => setShowBarcode(false)}
+          onSelectFood={(food) => {
+            setShowBarcode(false);
+            openFoodDetail(food);
+          }}
+        />
+      )}
+
+      {/* Food Around You Modal */}
+      {showFoodAround && (
+        <FoodAroundYouModal onClose={() => setShowFoodAround(false)} />
       )}
     </div>
   );

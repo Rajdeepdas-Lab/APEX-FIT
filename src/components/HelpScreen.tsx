@@ -23,7 +23,7 @@ const FAQ_ITEMS: Array<{ q: string; a: string }> = [
   },
   {
     q: 'How do I sync my watch?',
-    a: 'On Android phones, install Google Health Connect and allow your watch app (Samsung Health, Fitbit, Garmin, or Zepp) to write Steps and Sleep to Health Connect. Then open the Steps or Sleep detail screen in APEX FIT and tap "Sync from watch". On iPhone or browser preview, sample watch data is shown with manual entry.',
+    a: 'On Android phones, install Google Health Connect and allow your watch app (Samsung Health, Fitbit, Garmin, or Zepp) to write Steps and Sleep to Health Connect. Then tap "Connect watch" in the Activity section. On iPhone or browser preview, empty rings appear until you add real data manually or tap "Preview with sample data".',
   },
   {
     q: 'How accurate are the calorie numbers?',

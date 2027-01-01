@@ -1,0 +1,235 @@
+# APEX FIT — Muscle Drive (100% Free, Solo & Private Edition) Feature Spec
+# Upload this file into Google AI Studio alongside the Master Prompt.
+# Target App: APEX FIT (React 19 + TypeScript + Vite 8 + Tailwind v4 + Firebase Auth/Firestore + Capacitor)
+# Theme Tokens: bg #000000 | surface #0F1114 | card #121417 | accent #22C55E | border #1F2937
+
+================================================================================
+1. STRICT EXCLUSIONS (DO NOT BUILD ANY OF THESE)
+================================================================================
+- NO leaderboard, NO rankings, NO "Top X%" badges, NO user-vs-user competition.
+- NO community feed, NO public posts, NO likes/comments, NO social profiles.
+- NO 1-on-1 calls and NO cross-user reads/writes in Firestore.
+- NO subscriptions, NO 3-day free trial, NO paywalls, NO pricing screens.
+- NO mystery boxes, NO physical rewards (t-shirts, hoodies, dumbbells, creatine).
+- NO shopping cart, NO e-commerce store, NO merch tab, NO affiliate checkout.
+- NO payment gateways (Stripe/Razorpay/IAP) and NO purchasable coins/currency.
+Everything added must be 100% free and private to the signed-in user.
+(Keep Invite Friend & Share App links in Profile using Web Share API / Copy Link / WhatsApp.)
+
+================================================================================
+2. EXISTING APEX FIT FEATURES TO PRESERVE (DO NOT BREAK OR DELETE)
+================================================================================
+- Dark theme (#000000 background, #0F1114 sheets, #121417 cards, #22C55E emerald accent).
+- Existing Firebase Auth + hardened Firestore rules + batched account deletion.
+- Existing server.ts hardening (rate limiting, auth verification, sanitized errors).
+- All 38 hosted looping MP4 videos via jsDelivr CDN:
+  BASE URL: https://cdn.jsdelivr.net/gh/Rajdeepdas-Lab/APEX-FIT@main/exercises/
+  IDs (38): arm-circles, jumping-jack, inchworm, push-up, pike-push-up,
+  bench-dips, plank-shoulder-taps, burpees, mountain-climbers, bicycle-crunches,
+  squat, lunges, glute-bridge, calf-raises, plank, high-knees, butt-kicks,
+  wall-sit, side-plank, russian-twist, leg-raises, flutter-kicks, superman,
+  reverse-crunch, diamond-push-up, sumo-squat, lateral-lunge, step-ups, skaters,
+  childs-pose, cobra-stretch, chest-doorway-stretch, overhead-tricep-stretch,
+  hamstring-stretch, quad-stretch, shoulder-stretch, hip-flexor-stretch, cat-cow.
+- Existing ExerciseGif.tsx + ExerciseFigure.tsx fallback.
+- Existing PlanView.tsx Warm Up / Training / Cool Down structure & timers/TTS.
+- Existing West Bengal 110-item Food DB (westBengalFoods.json) & AI Meal Scanner.
+- Existing Water Intake, Steps/Sleep (Health Connect bridge), and Day-7 Check-in.
+- Existing smooth clickable MuscleMap.tsx (if present).
+
+================================================================================
+3. NEW SOLO DATA MODELS (src/types/muscleDrive.ts)
+================================================================================
+
+export interface GpsRunPoint {
+  lat: number;
+  lng: number;
+  ts: number;
+  speed?: number | null;
+}
+
+export interface GpsRunRecord {
+  id: string;
+  userId: string;
+  startedAt: number;
+  endedAt: number;
+  durationSec: number;
+  distanceMeters: number;
+  avgPaceMinPerKm: number;
+  estCalories: number;
+  points: GpsRunPoint[]; // downsampled max 300 pts before saving
+}
+
+export interface SoloProgressStats {
+  totalPoints: number;
+  currentStreak: number;
+  longestStreak: number;
+  workoutsCompleted: number;
+  totalRunKm: number;
+  comebacksCompleted: number;
+  level: number;
+  unlockedBadgeIds: string[];
+  updatedAt: number;
+}
+
+export interface PrivateTransformationPhoto {
+  id: string;
+  label: string; // e.g., "Day 1", "Day 30"
+  dateISO: string;
+  weightKg?: number;
+  imageDataUrl: string; // stored strictly locally in IndexedDB/localStorage ONLY
+}
+
+export interface AchievementBadge {
+  id: string;
+  title: string;
+  description: string;
+  icon: string; // lucide icon name
+  xpBonus: number;
+  condition:
+    | { type: 'workouts'; count: number }
+    | { type: 'streak'; days: number }
+    | { type: 'points'; total: number }
+    | { type: 'runs'; km: number }
+    | { type: 'comeback'; count: number }
+    | { type: 'custom_plans'; count: number };
+}
+
+export interface CustomWorkoutSplit {
+  id: string;
+  name: string; // e.g., "Push", "Pull", "Legs"
+  scheduledDays: ('Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun')[];
+  exercises: {
+    exerciseId: string;
+    name: string;
+    sets: number;
+    repsOrSec: string;
+    restSec: number;
+  }[];
+  createdAt: number;
+}
+
+================================================================================
+4. SOLO PERSONAL XP & BADGES (src/data/achievements.ts)
+================================================================================
+Private personal points rules (never shared or ranked against anyone):
+- Complete a workout session: +20 XP
+- Complete a 30-Day Beginner Plan day: +25 XP
+- Complete a Comeback Mode workout: +30 XP (extra encouragement!)
+- Complete a GPS Run >= 1 km: +10 XP per km (capped at +100/day)
+- Hit daily Water Goal: +5 XP (once per day)
+- Log at least 2 meals: +5 XP (once per day)
+
+Levels:
+- L1: Rookie (0 XP)
+- L2: Starter (100 XP)
+- L3: Consistent (250 XP)
+- L4: Grinder (450 XP)
+- L5: Calisthenics Builder (700 XP)
+- L6: Iron Will (1000 XP)
+- L7: Apex Athlete (1400 XP)
+- L8: Elite (1900 XP)
+- L9: Beast Mode (2500 XP)
+- L10: Legend (3200 XP)
+
+Digital Badges (100% free, solo & private — NO physical prizes, NO mystery boxes):
+1. first-rep: "First Step" — Complete 1 workout (+15 XP)
+2. streak-3: "3-Day Spark" — 3-day workout streak (+25 XP)
+3. streak-7: "Full Week" — 7-day workout streak (+50 XP)
+4. streak-30: "Unbreakable" — 30-day workout streak (+150 XP)
+5. workouts-10: "Double Digits" — Complete 10 workouts (+40 XP)
+6. workouts-30: "Month Warrior" — Complete 30 workouts (+100 XP)
+7. pts-600: "600 Club" — Reach 600 personal XP (+60 XP)
+8. run-1k: "First Kilometre" — Track a 1 km GPS run (+25 XP)
+9. run-25k: "Road Runner" — Track 25 km total GPS runs (+100 XP)
+10. comeback-hero: "Comeback Hero" — Finish a Comeback Mode session (+30 XP)
+11. planner: "Architect" — Build a custom workout split (+20 XP)
+12. day-30-grad: "Beginner Graduate" — Reach Day 30 of the Beginner Plan (+120 XP)
+
+================================================================================
+5. 30-DAY BEGINNER PLAN TEMPLATE (mapped to existing 38 MP4 IDs)
+================================================================================
+Pattern: 3 active days + 1 active-recovery/mobility day repeating, gradually
+scaling reps/duration from Week 1 to Week 4. Every day uses Warm Up -> Training
+-> Cool Down with existing jsDelivr MP4 exercise IDs.
+
+- Warm Up (every active day): jumping-jack (30s), arm-circles (30s), inchworm (6 reps)
+- Cool Down (every active day): childs-pose (30s), cobra-stretch (30s),
+  chest-doorway-stretch (30s), hamstring-stretch (30s), quad-stretch (30s)
+
+Split rotation:
+- Day Type A (Push & Core): push-up, pike-push-up, bench-dips, plank-shoulder-taps, plank
+- Day Type B (Legs & Glutes): squat, lunges, glute-bridge, calf-raises, wall-sit
+- Day Type C (Cardio & Abs): high-knees, butt-kicks, mountain-climbers, bicycle-crunches, leg-raises
+- Day Type D (Recovery & Mobility): cat-cow, childs-pose, cobra-stretch, shoulder-stretch, hip-flexor-stretch, overhead-tricep-stretch
+- Week 3-4 Progression swaps: diamond-push-up, sumo-squat, lateral-lunge, step-ups, skaters, burpees, side-plank, russian-twist, flutter-kicks, superman, reverse-crunch.
+
+Weekly scaling:
+- Days 1-7:   2 sets | 8-10 reps or 20s hold | 60s rest
+- Days 8-14:  3 sets | 10-12 reps or 30s hold | 45s rest
+- Days 15-21: 3 sets | 12-15 reps or 35s hold | 45s rest
+- Days 22-30: 4 sets | 12-15 reps or 45s hold | 30s rest (Day 30 = Graduation Test)
+
+================================================================================
+6. OWNER-ONLY FIRESTORE SECURITY RULES (ADDITIONS)
+================================================================================
+// Strictly private to the signed-in owner ONLY (NO cross-user reads/writes).
+// NO leaderboard or communityPosts collections.
+
+match /users/{userId}/gpsRuns/{runId} {
+  allow read, write, delete: if request.auth != null && request.auth.uid == userId;
+}
+
+match /users/{userId}/customSplits/{splitId} {
+  allow read, write, delete: if request.auth != null && request.auth.uid == userId;
+}
+
+match /users/{userId}/soloProgress/{docId} {
+  allow read, write, delete: if request.auth != null && request.auth.uid == userId;
+}
+
+================================================================================
+7. FEATURE-BY-FEATURE SOLO IMPLEMENTATION CHECKLIST
+================================================================================
+[ ] Onboarding: Add optional "Tap & Hold to Commit" button animation (1.2s hold)
+    and preferred workout time + fitness level selector.
+[ ] Workout Hub: Add horizontal category chips (All, Push-ups, Chest, Back,
+    Legs, Core, Cardio, Warm-up, Stretches) + Home/Gym mode toggle.
+[ ] 30-Day Beginner Plan: Dedicated card on Home + Workout tab with Day 1..30
+    lock/complete progress and +25 personal XP on completion.
+[ ] Custom Workout Builder: Upgrade CustomPlanSection to support named splits
+    (e.g., Push/Pull/Legs/Rest), day-of-week scheduling (Mon-Sun), exercise
+    search, and custom sets/reps/rest.
+[ ] Comeback Mode: Inspect last 7 days of workoutSessions. If 2+ scheduled
+    days missed or gap >= 3 days, show a "Comeback Mode" banner with breakdown
+    and a quick 10-min restart workout (+30 personal XP).
+[ ] GPS Run Tracker: Add live outdoor run mode using navigator.geolocation
+    .watchPosition (with graceful manual fallback if permission denied).
+    Track distance (Haversine formula), time, pace (min/km), calories, and
+    lightweight SVG route preview. Save privately to users/{uid}/gpsRuns.
+[ ] Food Tab Upgrades:
+    - Barcode Scanner modal using BarcodeDetector API (with camera stream)
+      looking up https://world.openfoodfacts.org/api/v0/product/{code}.json
+      plus manual barcode input fallback when BarcodeDetector is unsupported.
+    - "Food Around You" quick button opening nearby search (e.g., peanut
+      butter, oats, eggs, paneer) via Google Maps search URL using user coords.
+    - Keep West Bengal DB + manual custom food + AI Meal Photo Scanner.
+[ ] AI Coach Upgrades:
+    - Add Voice Input button (Web Speech API SpeechRecognition with fallback
+      notice if unsupported).
+    - Add quick-prompt chips (e.g., "₹50/day 70g protein plan", "Beginner
+      home push day", "Fix my consistency").
+    - Support image attachment in Coach chat (food/form check).
+[ ] Reminders Upgrade:
+    - Allow selecting built-in alarm tones (Beep, Chime, Pulse) OR choosing a
+      custom local audio file (stored as blob/IndexedDB ref with fallback).
+[ ] Private Transformation Vault (LOCAL ONLY):
+    - Day 1 vs Current comparison slider stored strictly on-device in
+      IndexedDB/localStorage (never uploaded, never shared).
+[ ] Solo Achievements & Level Bar:
+    - Private personal XP level bar and 12 free digital badges in Profile /
+      Progress (NO leaderboard, NO rankings, NO user comparison).
+[ ] Profile Upgrade:
+    - Free Avatar Picker (clean geometric/illustrated presets, no paid locks).
+    - Invite Friend & Share App links (Web Share API with Copy Link and
+      WhatsApp share fallback using the app's URL).

@@ -1,5 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Smartphone, WifiOff } from 'lucide-react';
+import { CloudOff, Download, Smartphone, WifiOff, X } from 'lucide-react';
+import {
+  clearPendingLocalSync,
+  getPendingLocalSyncCount,
+  PENDING_SYNC_EVENT,
+} from '../services/firestoreService';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -151,12 +156,51 @@ export function useOnlineStatus(): boolean {
 
 export const OfflineIndicator: React.FC = () => {
   const isOnline = useOnlineStatus();
-  if (isOnline) return null;
+  const [pendingCount, setPendingCount] = useState<number>(() => getPendingLocalSyncCount());
 
-  return (
-    <div className="bg-[#161616] border-b border-[#222222] px-4 py-2 text-xs text-[#A1A1AA] flex items-center justify-center gap-2">
-      <WifiOff className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
-      <span>Offline mode — Food database & current plan cached locally</span>
-    </div>
-  );
+  useEffect(() => {
+    const onPendingChange = (event: Event) => {
+      const detail = (event as CustomEvent<{ count?: number }>).detail;
+      setPendingCount(typeof detail?.count === 'number' ? detail.count : getPendingLocalSyncCount());
+    };
+    window.addEventListener(PENDING_SYNC_EVENT, onPendingChange);
+    return () => window.removeEventListener(PENDING_SYNC_EVENT, onPendingChange);
+  }, []);
+
+  if (!isOnline) {
+    return (
+      <div className="bg-[#161616] border-b border-[#222222] px-4 py-2 text-xs text-[#A1A1AA] flex items-center justify-center gap-2">
+        <WifiOff className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
+        <span>
+          Offline mode — {pendingCount > 0 ? 'Changes saved locally' : 'Food database & current plan cached locally'}
+        </span>
+      </div>
+    );
+  }
+
+  if (pendingCount > 0) {
+    return (
+      <div className="bg-[#161616] border-b border-[#222222] px-4 py-2 text-xs text-[#A1A1AA] flex items-center justify-between gap-2">
+        <div className="flex items-center justify-center gap-2 flex-1 min-w-0">
+          <CloudOff className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
+          <span className="truncate">
+            Saved locally ({pendingCount}) — cloud sync will resume when connected
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            clearPendingLocalSync();
+            setPendingCount(0);
+          }}
+          className="p-1 text-[#A1A1AA] hover:text-white shrink-0"
+          aria-label="Dismiss local save notice"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    );
+  }
+
+  return null;
 };

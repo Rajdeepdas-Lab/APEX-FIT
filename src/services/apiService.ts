@@ -14,10 +14,8 @@ import {
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const user = auth.currentUser;
-  if (!user) {
-    throw new Error(
-      'Live AI features require Google sign-in or Firebase Anonymous Auth. Manual food logging, workouts, custom plans, and activity tracking work offline in Beta Guest mode.'
-    );
+  if (!user || user.isAnonymous || !user.emailVerified) {
+    throw new Error('Please sign in with Google to use AI features.');
   }
   const token = await user.getIdToken();
   return {
@@ -124,7 +122,7 @@ export async function scanFoodPhoto(
         portionLabel: raw.portionLabel || dbMatch.servingNote,
         matchedDatabaseId: dbMatch.id,
         source: 'database',
-        bengaliName: dbMatch.bengaliName,
+        bengaliName: '',
         englishName: dbMatch.englishName,
         servingSize: dbMatch.servingSize,
         servingUnit: dbMatch.servingUnit,
@@ -142,7 +140,7 @@ export async function scanFoodPhoto(
       portionMultiplier: mult,
       portionLabel: raw.portionLabel || '1 serving',
       source: 'ai_estimate',
-      bengaliName: typeof raw.nameBn === 'string' ? raw.nameBn.trim() : '',
+      bengaliName: '',
       englishName: raw.name,
       servingSize: 100,
       servingUnit: 'g',
@@ -168,7 +166,8 @@ export async function sendCoachMessage(
   history: CoachMessageRecord[],
   profile: UserProfileAnswers,
   targets: CalculatedTargets,
-  todayLog: DailyLog
+  todayLog: DailyLog,
+  image?: { base64: string; mimeType: string }
 ): Promise<string> {
   const headers = await getAuthHeaders();
   const res = await fetch('/api/coach/chat', {
@@ -180,6 +179,7 @@ export async function sendCoachMessage(
       profile,
       targets,
       todayLog,
+      ...(image ? { imageBase64: image.base64, imageMimeType: image.mimeType } : {}),
     }),
   });
 
@@ -198,6 +198,8 @@ export async function fetchActivityCoachAdvice(payload: {
   sleepGoalHours: number;
   lastNightSleepHours: number;
   sevenDaySleepHours: number[];
+  realDaysCount: number;
+  isStarterGoal: boolean;
   age: number;
   goal: string;
 }): Promise<ActivityCoachAdvice> {

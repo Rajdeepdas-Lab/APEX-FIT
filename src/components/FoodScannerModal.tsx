@@ -76,7 +76,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
   targets,
   consumedCalories,
   initialMeal,
-  foodNameDisplay = 'both',
+  foodNameDisplay = 'en',
   onClose,
   onAddEntries,
 }) => {
@@ -187,7 +187,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
         mealType: selectedMeal,
         foodId: item.matchedDatabaseId || `ai_${Date.now()}_${idx}`,
         name: item.englishName,
-        bengaliName: item.bengaliName,
+        bengaliName: '',
         servings: item.portionMultiplier,
         servingSize: Math.round(item.servingSize * item.portionMultiplier),
         servingUnit: item.servingUnit,
@@ -316,7 +316,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
         {!previewUrl && !scanning && (
           <div className="rounded-[20px] bg-[#0D0D0D] border border-[#222222] p-6 text-center">
             <p className="text-sm text-[#A1A1AA] leading-relaxed">
-              Snap your plate or choose a photo from your gallery. We automatically match Bengali dishes against the APEX FIT 110-food guide whenever possible.
+              Snap your plate or choose a photo from your gallery. We automatically match dishes against the APEX FIT 110-food guide whenever possible.
             </p>
           </div>
         )}
